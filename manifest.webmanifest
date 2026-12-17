@@ -1,7 +1,7 @@
 {
   "name": "Comarca",
   "short_name": "Comarca",
-  "description": "Construí una aldea en pixel art, explorá la niebla y pagale tributo al Rey.",
+  "description": "Construí una aldea, explorá la niebla y pagale tributo al Rey.",
   "lang": "es",
   "start_url": "./",
   "scope": "./",
