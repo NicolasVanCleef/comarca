@@ -2,7 +2,18 @@
 'use strict';
 (function () {
 const CM = window.CM, A = CM.Art, S = A.shade, H = A.hash;
-const { lerp, poly, circ, ell, line, box, box1, cyl, cone, shadow } = A.prim;
+const { P3, prism, lerp, poly, circ, ell, line, box, box1, cyl, cone, shadow } = A.prim;
+/* cubierta arqueada a lo largo de X (lona, tapa de cofre). Perfil: Y = ry·cosθ, Z = z0 + rz·sinθ */
+function archX(ctx, p, x0, x1, ry, z0, rz, c, cap, n = 6) {
+  const pts = []; for (let k = 0; k <= n; k++) { const a = Math.PI * k / n; pts.push([ry * Math.cos(a), z0 + rz * Math.sin(a)]); }
+  // facetas de atrás hacia adelante
+  for (let k = n - 1; k >= 0; k--) { const [y0, za] = pts[k + 1], [y1, zb] = pts[k], ny = (Math.sin(Math.PI * (k + 0.5) / n)); const lit = 0.18 * ny + (k < n / 2 ? -0.04 : 0.1);
+    poly(ctx, [...p(x0, y0, za), ...p(x1, y0, za), ...p(x1, y1, zb), ...p(x0, y1, zb)], S(c, lit)); }
+  // tapa en el extremo +X
+  const e = []; pts.forEach(([yy, zz]) => e.push(...p(x1, yy, zz))); poly(ctx, e, cap || S(c, -0.2));
+  return pts;
+}
+
 const F = {};
 /* animales mirando a la derecha; f = dirección (1 o −1) */
 function cow(ctx, x, y, t, flip, k) {
@@ -51,14 +62,24 @@ F.ore = (ctx, x, y, o) => {
   const g = 0.5 + Math.sin(o.t / 400) * 0.5; circ(ctx, x + 1, y - 15, 1.3 * g + 0.3, 'rgba(255,255,255,0.9)');
 };
 F.chest = (ctx, x, y, o) => {
-  shadow(ctx, x + 2, y + 4, 12, 4.5);
-  box(ctx, x, y + 2, 9, 4.5, 7, '#b98252', '#a06a3c', '#7a4f2c');
-  // tapa curva
-  poly(ctx, [x - 9, y - 5, x, y - 0.5, x, y - 3.5, x - 9, y - 8], '#c99a68'); poly(ctx, [x, y - 0.5, x + 9, y - 5, x + 9, y - 8, x, y - 3.5], '#8a5d3d');
-  poly(ctx, [x - 9, y - 8, x, y - 3.5, x + 9, y - 8, x, y - 12.5], '#d6a86a');
-  [[-5, 1], [5, 1]].forEach(([dx]) => { const t = (dx + 9) / 18; line(ctx, x - 9 + t * 9 * (dx < 0 ? 1 : 0) + (dx > 0 ? (t - 0.5) * 18 : 0) - (dx > 0 ? 0 : 0), 0, 0, 0, 'rgba(0,0,0,0)'); });
-  line(ctx, x - 4.5, y - 1.2, x - 4.5, y - 10.2, '#e6b33a', 1.3, 'butt'); line(ctx, x + 4.5, y - 1.2, x + 4.5, y - 10.2, '#c9962a', 1.3, 'butt');
-  poly(ctx, [x - 1, y - 3, x + 1, y - 2, x + 1, y - 5, x - 1, y - 6], '#f5d55a');
+  const wet = o.ter === 'water';
+  if (wet) { y += 3 + Math.sin((o.t || 0) / 500 + x) * 0.8; ell(ctx, x, y + 2, 14, 6, 'rgba(255,255,255,0.25)'); } else shadow(ctx, x + 2, y + 4, 12, 4.5);
+  const p = P3(x, y + 2), L = 5, W = 3.4, Hb = 5.5, G1 = '#e6b33a', G2 = '#b8862a';
+  if (wet) { const q1 = p(-L - 1, W + 0.6, 2.4), q2 = p(L + 0.6, W + 0.6, 2.4), q3 = p(L + 0.6, -W - 1, 2.4); ctx.save(); ctx.beginPath(); ctx.moveTo(...q1); ctx.lineTo(...q2); ctx.lineTo(...q3); ctx.lineTo(q3[0], q3[1] - 40); ctx.lineTo(q1[0], q1[1] - 40); ctx.closePath(); ctx.clip(); }
+  prism(ctx, x, y + 2, -L, L, -W, W, 0, Hb, '#c99a68', '#a06a3c', '#7a4f2c');
+  ctx.strokeStyle = 'rgba(60,36,20,0.35)'; ctx.lineWidth = 0.6; [1.8, 3.6].forEach(z => { ctx.beginPath(); ctx.moveTo(...p(-L, W, z)); ctx.lineTo(...p(L, W, z)); ctx.lineTo(...p(L, -W, z)); ctx.stroke(); });
+  archX(ctx, p, -L, L, W, Hb, 3, '#c99a68', '#8a5d3d');
+  // flejes dorados que siguen la caja y la tapa
+  [-2.6, 2.6].forEach(X => { const pts = [p(X, W + 0.05, 0)]; pts.push(p(X, W + 0.05, Hb)); for (let k = 0; k <= 3; k++) { const a = Math.PI / 2 * k / 3; pts.push(p(X, W * Math.cos(a) + 0.05, Hb + 3 * Math.sin(a) + 0.05)); }
+    ctx.beginPath(); ctx.moveTo(...pts[0]); pts.slice(1).forEach(q => ctx.lineTo(...q)); ctx.lineWidth = 1.4; ctx.strokeStyle = G1; ctx.stroke(); });
+  [p(L + 0.05, 2, 0), p(L + 0.05, 2, Hb)].reduce((a, b) => (line(ctx, a[0], a[1], b[0], b[1], G2, 1.4, 'butt'), b));
+  [p(L + 0.05, -2, 0), p(L + 0.05, -2, Hb)].reduce((a, b) => (line(ctx, a[0], a[1], b[0], b[1], G2, 1.4, 'butt'), b));
+  // cerradura en el frente
+  const l1 = p(-0.8, W + 0.1, Hb - 2.6), l2 = p(0.8, W + 0.1, Hb - 2.6), l3 = p(0.8, W + 0.1, Hb + 0.8), l4 = p(-0.8, W + 0.1, Hb + 0.8);
+  poly(ctx, [...l1, ...l2, ...l3, ...l4], '#f5d55a'); const kh = p(0, W + 0.15, Hb - 1.4); circ(ctx, kh[0], kh[1], 0.45, '#3a2a1a');
+  if (wet) { ctx.restore(); // espuma en la línea de flotación
+    ctx.beginPath(); ctx.moveTo(...p(-L - 1, W + 0.6, 2.4)); ctx.lineTo(...p(L + 0.6, W + 0.6, 2.4)); ctx.lineTo(...p(L + 0.6, -W - 1, 2.4)); ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.stroke();
+  }
   const g = Math.sin(o.t / 300); if (g > 0.3) { const px = x - 8 + H(Math.floor(o.t / 1000), 1) * 16, py = y - 14 - H(Math.floor(o.t / 1000), 2) * 4; line(ctx, px - 2.5, py, px + 2.5, py, '#fff6c8', 1); line(ctx, px, py - 2.5, px, py + 2.5, '#fff6c8', 1); }
 };
 F.ruins = (ctx, x, y, o) => {
@@ -71,13 +92,22 @@ F.ruins = (ctx, x, y, o) => {
   if (o.se !== 3) [[x - 18, y - 8], [x - 17, y - 14], [x - 4, y - 12], [x + 12, y]].forEach(([px, py]) => { ell(ctx, px - 1, py, 2.2, 1.4, '#4f8a3a'); ell(ctx, px - 1.6, py - 0.6, 1.2, 0.7, '#6cb04a'); });
 };
 F.settlers = (ctx, x, y, o) => {
-  shadow(ctx, x, y + 4, 22, 8);
-  const bx = x - 4, by = y + 2;
-  box(ctx, bx, by - 3, 14, 7, 4, '#b98252', '#9b6a43', '#7a5236');
-  // lona curva
-  ctx.beginPath(); ctx.moveTo(bx - 14, by - 7); ctx.bezierCurveTo(bx - 14, by - 20, bx, by - 13, bx, by); ctx.lineTo(bx, by - 7 + 7); ctx.closePath();
-  poly(ctx, [bx - 14, by - 7, bx, by, bx + 1, by - 14, bx - 12, by - 20], '#f6f0e2'); poly(ctx, [bx, by, bx + 14, by - 7, bx + 13, by - 21, bx + 1, by - 14], '#d8ccb4'); poly(ctx, [bx - 12, by - 20, bx + 1, by - 14, bx + 13, by - 21, bx, by - 26], '#fbf8ee');
-  [[bx - 9, by - 1], [bx + 9, by - 1]].forEach(([wx, wy]) => { ctx.save(); ctx.translate(wx, wy + 2); ctx.scale(0.6, 1); ctx.beginPath(); ctx.arc(0, 0, 4, 0, Math.PI * 2); ctx.lineWidth = 1.6; ctx.strokeStyle = '#5e3b28'; ctx.stroke(); ctx.restore(); });
+  shadow(ctx, x - 2, y + 4, 22, 8);
+  const bx = x - 5, by = y + 1, p = P3(bx, by), L = 9, W = 4.6;
+  const wheel = (X, Y) => { const r = 3, c = [X, Y, 3], rim = []; for (let k = 0; k <= 16; k++) { const a = Math.PI * 2 * k / 16; rim.push(p(X + r * Math.cos(a), Y, 3 + r * Math.sin(a))); }
+    ctx.beginPath(); ctx.moveTo(...rim[0]); rim.forEach(q => ctx.lineTo(...q)); ctx.lineWidth = 1.5; ctx.strokeStyle = '#5e3b28'; ctx.stroke();
+    const ce = p(...c); for (let k = 0; k < 4; k++) { const a = Math.PI * k / 4, q1 = p(X + r * Math.cos(a), Y, 3 + r * Math.sin(a)), q2 = p(X - r * Math.cos(a), Y, 3 - r * Math.sin(a)); line(ctx, q1[0], q1[1], q2[0], q2[1], '#7a5236', 0.7); } circ(ctx, ce[0], ce[1], 0.9, '#3a2a1a'); };
+  wheel(-5.5, -W - 0.4); wheel(5.5, -W - 0.4);
+  // lanza y yugo hacia adelante
+  line(ctx, ...p(L, 0, 3.4), ...p(L + 7, 0, 2), '#6e4a2e', 1.2);
+  prism(ctx, bx, by, -L, L, -W, W, 3, 6, '#c99a68', '#9b6a43', '#7a5236');
+  ctx.strokeStyle = 'rgba(60,36,20,0.4)'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(...p(-L, W, 4.5)); ctx.lineTo(...p(L, W, 4.5)); ctx.stroke();
+  // lona arqueada con arcos de madera
+  archX(ctx, p, -L + 1, L - 1, W - 0.2, 6, 7.5, '#f2ead8', '#d8ccb4', 7);
+  for (let X = -L + 1; X <= L - 1 + 0.01; X += (2 * L - 2) / 3) { ctx.beginPath(); for (let k = 0; k <= 7; k++) { const a = Math.PI * k / 7, q = p(X, (W - 0.1) * Math.cos(a), 6 + 7.6 * Math.sin(a)); k ? ctx.lineTo(...q) : ctx.moveTo(...q); } ctx.lineWidth = 0.7; ctx.strokeStyle = 'rgba(140,110,70,0.55)'; ctx.stroke(); }
+  // boca de la lona (abertura oscura)
+  const op = []; for (let k = 0; k <= 8; k++) { const a = Math.PI * k / 8; op.push(...p(L - 0.9, (W - 1.6) * Math.cos(a), 6 + 5.6 * Math.sin(a))); } poly(ctx, op, '#5a4636');
+  wheel(-5.5, W + 0.4); wheel(5.5, W + 0.4);
   CM.Art.person(ctx, x + 18, y + 2, 3, o.t, 0.8); CM.Art.person(ctx, x + 22, y - 4, 7, o.t, 0.8);
 };
 F.village = (ctx, x, y, o) => {

@@ -2,7 +2,7 @@
 'use strict';
 (function () {
 const CM = window.CM, A = CM.Art, S = A.shade, H = A.hash;
-const { lerp, poly, circ, ell, line, box, box1, gable, hip, pyramid, cyl, cone, winL, winR, doorL, doorR, shadow } = A.prim;
+const { P3, roofPt, prism, lerp, poly, circ, ell, line, box, box1, gable, hip, pyramid, cyl, cone, winL, winR, doorL, doorR, shadow } = A.prim;
 const PL = '#efe2c4', TIMBER = '#6e4a2e', THATCH = '#d9b45a', RED = '#c9503c', BLUE = '#4a5fc4', SLATE = '#5f6886', STONE = '#c9c2b5', WOOD = '#9b6a43', LOG = '#8a5d3d';
 /* puntos sobre las caras de una caja con base (bx,by), semiancho w, semiprof d */
 const fL = (bx, by, w, d, t) => [bx - w + w * t, by + d * t];
@@ -14,6 +14,8 @@ function stoneL(ctx, bx, by, w, d, h) { ctx.strokeStyle = 'rgba(70,60,80,0.25)';
 function stoneR(ctx, bx, by, w, d, h) { ctx.strokeStyle = 'rgba(50,40,60,0.3)'; ctx.lineWidth = 0.7; for (let r = 1; r * 3.2 < h; r++) { const a = fR(bx, by, w, d, 0), b = fR(bx, by, w, d, 1); ctx.beginPath(); ctx.moveTo(a[0], a[1] - r * 3.2); ctx.lineTo(b[0], b[1] - r * 3.2); ctx.stroke(); } }
 function planksL(ctx, bx, by, w, d, h, c) { ctx.strokeStyle = S(c, -0.25); ctx.lineWidth = 0.7; for (let r = 1; r * 2.6 < h; r++) { const a = fL(bx, by, w, d, 0), b = fL(bx, by, w, d, 1); ctx.beginPath(); ctx.moveTo(a[0], a[1] - r * 2.6); ctx.lineTo(b[0], b[1] - r * 2.6); ctx.stroke(); } }
 function planksR(ctx, bx, by, w, d, h, c) { ctx.strokeStyle = S(c, -0.4); ctx.lineWidth = 0.7; for (let r = 1; r * 2.6 < h; r++) { const a = fR(bx, by, w, d, 0), b = fR(bx, by, w, d, 1); ctx.beginPath(); ctx.moveTo(a[0], a[1] - r * 2.6); ctx.lineTo(b[0], b[1] - r * 2.6); ctx.stroke(); } }
+/* chimenea apoyada en el faldón del frente; devuelve la boca (para el humo) */
+function roofChim(ctx, bx, ty, w, d, rh, dx, up = 5) { const [px, py, dz] = roofPt(bx, ty, w, d, rh, dx); const h = dz + up; chimney(ctx, px, py + 1.2, h + 1.2); return [px, py - h]; }
 function chimney(ctx, x, y, h = 9) { box(ctx, x, y, 2.4, 1.2, h, '#d8d0c4', '#b8b0a4', '#8f887e'); poly(ctx, [x - 2.4, y - h, x, y - h - 1.2, x + 2.4, y - h, x, y - h + 1.2], '#3a3238'); }
 function barrel(ctx, x, y) { cyl(ctx, x, y, 2.6, 5, '#9b6a43', 1.2); line(ctx, x - 2.6, y - 1.5, x + 2.6, y - 1.5, '#5c5a66', 0.8); line(ctx, x - 2.6, y - 3.8, x + 2.6, y - 3.8, '#5c5a66', 0.8); }
 function crate(ctx, x, y, s = 1) { box(ctx, x, y, 3.4 * s, 1.7 * s, 3.4 * s, '#d6a86a', '#b8874e', '#8f653a'); line(ctx, x - 3.4 * s, y - 3.4 * s, x, y + 1.7 * s, '#7a5230', 0.6); }
@@ -49,11 +51,11 @@ B.house = (ctx, x, y, o) => {
     box(ctx, bx, by, w, d, h, PL, S(PL, -0.02), S(PL, -0.18)); timberL(ctx, bx, by, w, d, h); timberR(ctx, bx, by, w, d, h);
     doorL(ctx, ...fL(bx, by, w, d, 0.2), 1); winL(ctx, ...((p) => [p[0], p[1] - 4])(fL(bx, by, w, d, 0.62)), 1, o.lit);
     winR(ctx, ...((p) => [p[0], p[1] - 4])(fR(bx, by, w, d, 0.35)), 1, o.lit);
-    chimney(ctx, bx + 8, by - h - 3, 10);
-    gable(ctx, bx, by - h, w, d, 12, THATCH, snow);
+    gable(ctx, bx, by - h, w, d, 12, THATCH, snow, S(PL, -0.18));
+    const ch = roofChim(ctx, bx, by - h, w, d, 12, 5);
     flowers(ctx, bx - 14, by + 9, o.se);
     CM.ISO_LIGHTS.house1 = [[-2 + -17 + 17 * 0.62 + 1.5, 2 + 8.5 * 0.62 - 6]];
-    CM.ISO_SMOKE.house1 = [[6, -26]];
+    CM.ISO_SMOKE.house1 = [[ch[0] - x, ch[1] - y - 1]];
   } else if (lvl === 2) {
     const bx = x, by = y + 1, w = 20, d = 10, h = 22;
     shadow(ctx, bx + 4, by + 4, 27, 11);
@@ -63,10 +65,10 @@ B.house = (ctx, x, y, o) => {
     [0.15, 0.78].forEach(t => { const p = fL(bx, by, w, d, t); winL(ctx, p[0], p[1] - 7, 1, o.lit); });
     [0.2, 0.55, 0.85].forEach(t => { const p = fL(bx, by, w, d, t); winL(ctx, p[0], p[1] - 15, 0.9, o.lit); });
     [0.3, 0.7].forEach(t => { const p = fR(bx, by, w, d, t); winR(ctx, p[0], p[1] - 7, 1, o.lit); winR(ctx, p[0], p[1] - 15, 0.9, o.lit); });
-    chimney(ctx, bx + 10, by - h - 4, 12);
-    gable(ctx, bx, by - h, w, d, 15, RED, snow);
+    gable(ctx, bx, by - h, w, d, 15, RED, snow, S(PL, -0.18));
+    const ch = roofChim(ctx, bx, by - h, w, d, 15, 6);
     CM.ISO_LIGHTS.house2 = [[-14, -2], [-3, 3], [8, 0], [-12, -9]];
-    CM.ISO_SMOKE.house2 = [[10, -39]];
+    CM.ISO_SMOKE.house2 = [[ch[0] - x, ch[1] - y - 1]];
   } else {
     const bx = x, by = y + 1, w = 26, d = 13, h = 24;
     shadow(ctx, bx + 4, by + 5, 33, 13);
@@ -75,11 +77,11 @@ B.house = (ctx, x, y, o) => {
     doorL(ctx, ...fL(bx, by, w, d, 0.45), 1.3, '#8a2f2a');
     [0.12, 0.28, 0.68, 0.84].forEach(t => { const p = fL(bx, by, w, d, t); winL(ctx, p[0], p[1] - 8, 1, o.lit); winL(ctx, p[0], p[1] - 17, 1, o.lit); });
     [0.25, 0.6].forEach(t => { const p = fR(bx, by, w, d, t); winR(ctx, p[0], p[1] - 8, 1, o.lit); winR(ctx, p[0], p[1] - 17, 1, o.lit); });
-    chimney(ctx, bx - 14, by - h - 4, 12); chimney(ctx, bx + 14, by - h - 4, 12);
     hip(ctx, bx, by - h, w, d, 16, BLUE, snow);
+    const c1 = roofChim(ctx, bx, by - h, w, d, 16, -9, 4), c2 = roofChim(ctx, bx, by - h, w, d, 16, 6, 4);
     if (o.se !== 3) { ell(ctx, bx - 30, by + 4, 4.5, 2.6, '#3f8a3a'); ell(ctx, bx - 31, by + 3, 3, 1.6, '#5aab4a'); ell(ctx, bx + 2, by + 17, 4.5, 2.6, '#3f8a3a'); ell(ctx, bx + 1, by + 16, 3, 1.6, '#5aab4a'); }
     CM.ISO_LIGHTS.house3 = [[-22, -5], [-17, -2], [-6, 3], [-2, 5], [8, -1]];
-    CM.ISO_SMOKE.house3 = [[-14, -41], [14, -41]];
+    CM.ISO_SMOKE.house3 = [[c1[0] - x, c1[1] - y - 1], [c2[0] - x, c2[1] - y - 1]];
   }
 };
 /* cultivos */
@@ -126,7 +128,7 @@ B.wood = (ctx, x, y, o) => {
   ctx.lineCap = 'round';
   for (let r = 0; r < 4; r++) { const a = fL(bx, by, w, d, 0), b = fL(bx, by, w, d, 1); line(ctx, a[0], a[1] - 1.5 - r * 3, b[0], b[1] - 1.5 - r * 3, S(LOG, 0.18), 2.2); circ(ctx, a[0] - 0.4, a[1] - 1.5 - r * 3, 1.3, '#c9955f'); const c = fR(bx, by, w, d, 0), e = fR(bx, by, w, d, 1); line(ctx, c[0], c[1] - 1.5 - r * 3, e[0], e[1] - 1.5 - r * 3, S(LOG, -0.08), 2.2); }
   doorL(ctx, ...fL(bx, by, w, d, 0.3), 1); winR(ctx, ...((p) => [p[0], p[1] - 4])(fR(bx, by, w, d, 0.45)), 1, o.lit);
-  gable(ctx, bx, by - h, w, d, 10, SLATE, o.se === 3);
+  gable(ctx, bx, by - h, w, d, 10, SLATE, o.se === 3, S(LOG, -0.2));
   // pila de troncos
   for (let r = 0; r < 3; r++) for (let c = 0; c < 3 - r; c++) { const px = x + 16 + c * 4.4 + r * 2.2, py = y + 8 - r * 3.6; ell(ctx, px, py, 2.4, 2.2, '#c9955f'); ell(ctx, px, py, 1.2, 1.1, '#9b6a43'); }
   // tocón con hacha
@@ -135,17 +137,22 @@ B.wood = (ctx, x, y, o) => {
   CM.ISO_LIGHTS.wood = [[-1, -5]];
 };
 B.mine = (ctx, x, y, o) => {
-  // la montaña ya está dibujada: entrada de la mina en su pie
-  const mx = x - 4, my = y + 8;
-  poly(ctx, [mx - 9, my, mx - 9, my - 11, mx - 4, my - 15, mx + 4, my - 15, mx + 9, my - 11, mx + 9, my], '#20181f');
-  ctx.strokeStyle = '#8a5d3d'; ctx.lineWidth = 2.6; ctx.lineCap = 'butt'; ctx.beginPath(); ctx.moveTo(mx - 10, my); ctx.lineTo(mx - 10, my - 12); ctx.lineTo(mx + 10, my - 12); ctx.lineTo(mx + 10, my); ctx.stroke();
-  line(ctx, mx - 11, my - 13, mx + 11, my - 13, '#b98252', 1.2, 'butt');
-  circ(ctx, mx - 6, my - 9, 1.4, '#ffd24a');
-  // rieles y vagoneta
-  line(ctx, mx - 3, my, mx + 9, my + 6, '#8c88a0', 1); line(ctx, mx + 3, my, mx + 15, my + 6, '#8c88a0', 1);
-  box(ctx, mx + 12, my + 4, 5, 2.5, 4.5, '#7a7f87', '#5c6168', '#4a4e54');
-  [[-2, 0, '#9466d8'], [1.5, -1, '#5468d0'], [0, -2, '#f5d55a']].forEach(([dx, dy, c]) => circ(ctx, mx + 12 + dx, my - 1 + dy, 1.6, c));
-  CM.ISO_LIGHTS.mine = [[-10, -1]];
+  // la montaña ya está dibujada: socavón en su ladera del frente (cara +Y), alineado a la grilla
+  const OX = x - 11, OY = y + 1, p = P3(OX, OY), Ye = 4, hw = 4.4, hh = 8;
+  // boca oscura con arco
+  const m = [p(-hw, Ye, 0), p(hw, Ye, 0)]; const arc = []; for (let k = 0; k <= 8; k++) { const a = Math.PI * k / 8; arc.push(p(hw * Math.cos(a), Ye, hh + 2.2 * Math.sin(a))); }
+  poly(ctx, [...m[0], ...m[1], ...arc.flat()], '#20181f');
+  // apuntalado de madera que sale de la ladera
+  prism(ctx, OX, OY, -hw - 1.6, -hw, Ye, Ye + 2.4, 0, hh + 1, '#b98252', '#9b6a43', '#7a5236');
+  prism(ctx, OX, OY, hw, hw + 1.6, Ye, Ye + 2.4, 0, hh + 1, '#b98252', '#9b6a43', '#7a5236');
+  prism(ctx, OX, OY, -hw - 2.2, hw + 2.2, Ye, Ye + 2.6, hh + 1, hh + 2.8, '#d6a86a', '#b98252', '#8a5d3d');
+  const lp = p(-hw - 0.8, Ye + 2.5, hh - 1.5); line(ctx, lp[0], lp[1], lp[0], lp[1] + 2, '#3a3238', 0.6); circ(ctx, lp[0], lp[1] + 3, 1.3, '#ffd24a');
+  // rieles que salen hacia adelante y vagoneta
+  [-1.6, 1.6].forEach(X => line(ctx, ...p(X, Ye, 0), ...p(X, Ye + 13, 0), '#8c88a0', 1));
+  for (let Y = Ye + 1; Y < Ye + 13; Y += 2.4) line(ctx, ...p(-2.4, Y, 0), ...p(2.4, Y, 0), '#7a5236', 0.9);
+  const cy = Ye + 9; prism(ctx, OX, OY, -2.6, 2.6, cy - 2, cy + 2, 0.8, 4.2, '#4a4e54', '#7a7f87', '#5c6168');
+  [[-1, cy - 0.6, '#9466d8'], [1, cy, '#5468d0'], [0, cy + 0.8, '#f5d55a']].forEach(([X, Y, c]) => { const q = p(X, Y, 4.6); circ(ctx, q[0], q[1], 1.5, c); });
+  CM.ISO_LIGHTS.mine = [[lp[0] - x, lp[1] + 3 - y]];
 };
 B.chapel = (ctx, x, y, o) => {
   const bx = x - 6, by = y + 3, w = 15, d = 7.5, h = 15;
@@ -153,7 +160,7 @@ B.chapel = (ctx, x, y, o) => {
   box(ctx, bx, by, w, d, h, '#f6f1e6', '#f0e8d8', '#cfc4b0');
   doorL(ctx, ...fL(bx, by, w, d, 0.4), 1.2, '#7a4a2a');
   winR(ctx, ...((p) => [p[0], p[1] - 6])(fR(bx, by, w, d, 0.4)), 1, o.lit);
-  gable(ctx, bx, by - h, w, d, 11, BLUE, o.se === 3);
+  gable(ctx, bx, by - h, w, d, 11, BLUE, o.se === 3, '#cfc4b0');
   // rosetón en la fachada
   const rp = fL(bx, by, w, d, 0.4); circ(ctx, rp[0] + 1.6, rp[1] - 10, 2.4, '#3a3a5a'); circ(ctx, rp[0] + 1.6, rp[1] - 10, 1.8, '#e46a4c'); circ(ctx, rp[0] + 1.6, rp[1] - 10, 0.8, '#f5d55a');
   // campanario
@@ -188,8 +195,8 @@ B.tavern = (ctx, x, y, o) => {
   doorL(ctx, ...fL(bx, by, w, d, 0.5), 1.15);
   [0.15, 0.32, 0.72, 0.88].forEach(t => { const p = fL(bx, by, w, d, t); winL(ctx, p[0], p[1] - 6, 1, true); winL(ctx, p[0], p[1] - 15, 0.9, true); });
   [0.3, 0.7].forEach(t => { const p = fR(bx, by, w, d, t); winR(ctx, p[0], p[1] - 6, 1, true); winR(ctx, p[0], p[1] - 15, 0.9, true); });
-  chimney(ctx, bx - 12, by - h - 4, 12);
-  gable(ctx, bx, by - h, w, d, 15, RED, o.se === 3);
+  gable(ctx, bx, by - h, w, d, 15, RED, o.se === 3, S(PL, -0.18));
+  roofChim(ctx, bx, by - h, w, d, 15, -8);
   // cartel con jarra
   const sp = fL(bx, by, w, d, 0.02); line(ctx, sp[0], sp[1] - 16, sp[0] - 6, sp[1] - 16, '#6e4a2e', 1.2);
   poly(ctx, [sp[0] - 9.5, sp[1] - 15.5, sp[0] - 3, sp[1] - 15.5, sp[0] - 3, sp[1] - 9, sp[0] - 9.5, sp[1] - 9], '#9b6a43'); poly(ctx, [sp[0] - 8, sp[1] - 14, sp[0] - 5, sp[1] - 14, sp[0] - 5, sp[1] - 10.5, sp[0] - 8, sp[1] - 10.5], '#f5d55a');
@@ -224,7 +231,7 @@ B.watermill = (ctx, x, y, o) => {
   box(ctx, bx, by, w, d, 4, '#b8b0a4', '#b8b0a4', '#8f887e');
   box(ctx, bx, by - 4, w, d, h - 4, '#f6f1e6', '#f0e8d8', '#cfc4b0'); timberL(ctx, bx, by - 4, w, d, h - 4); timberR(ctx, bx, by - 4, w, d, h - 4);
   doorL(ctx, ...fL(bx, by - 4, w, d, 0.3), 1); winL(ctx, ...((p) => [p[0], p[1] - 9])(fL(bx, by, w, d, 0.75)), 0.9, o.lit);
-  gable(ctx, bx, by - h, w, d, 11, SLATE, o.se === 3);
+  gable(ctx, bx, by - h, w, d, 11, SLATE, o.se === 3, '#cfc4b0');
   // canal y rueda
   poly(ctx, [x + 4, y + 10, x + 24, y, x + 30, y + 3, x + 10, y + 13], '#56b8de');
   const wx = x + 17, wy = y - 2, R = 11, ang = o.t / 700;
@@ -260,7 +267,7 @@ B.stable = (ctx, x, y, o) => {
   ctx.strokeStyle = '#f6f1e6'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1] - 11); ctx.moveTo(b[0], b[1]); ctx.lineTo(a[0], a[1] - 11); ctx.moveTo(a[0], a[1] - 11); ctx.lineTo(b[0], b[1] - 11); ctx.lineTo(b[0], b[1]); ctx.lineTo(a[0], a[1]); ctx.closePath(); ctx.stroke();
   // caballo asomado
   const hp = fR(bx, by, w, d, 0.6); poly(ctx, [hp[0], hp[1] - 8, hp[0] + 5, hp[1] - 10.5, hp[0] + 5, hp[1] - 4.5, hp[0], hp[1] - 2], '#2b2335'); ell(ctx, hp[0] + 3, hp[1] - 7, 1.8, 3, '#8a5d3d'); circ(ctx, hp[0] + 3.4, hp[1] - 9, 1.1, '#6e4a2e');
-  gable(ctx, bx, by - h, w, d, 13, SLATE, o.se === 3);
+  gable(ctx, bx, by - h, w, d, 13, SLATE, o.se === 3, '#9c3430');
   // fardos
   box(ctx, bx - 28, by + 2, 5, 2.5, 4, '#e6c45a', '#d9b04a', '#b8902e'); box(ctx, bx - 24, by + 7, 5, 2.5, 4, '#e6c45a', '#d9b04a', '#b8902e');
   CM.ISO_LIGHTS.stable = [[11, -5]];
@@ -318,8 +325,9 @@ B.library = (ctx, x, y, o) => {
   [0.12, 0.34, 0.66, 0.88].forEach(t => { const p = fL(bx, by - 1, w, d, t); cyl(ctx, p[0], p[1] + 1, 1.6, h, '#ffffff', 0.8); });
   doorL(ctx, ...fL(bx, by - 1, w, d, 0.5), 1.15, '#6a3f24');
   [0.3, 0.7].forEach(t => { const p = fR(bx, by - 1, w, d, t); winR(ctx, p[0], p[1] - 7, 1.1, o.lit); });
-  hip(ctx, bx, by - 1 - h, w, d, 9, SLATE, o.se === 3);
-  const fp = fL(bx, by - 1 - h, w, d, 0.5); poly(ctx, [fp[0] - 8, fp[1] - 2, fp[0] + 8, fp[1] + 2, fp[0], fp[1] - 7], '#eee6d4'); circ(ctx, fp[0], fp[1] - 2.4, 1.4, '#d49b2b');
+  line(ctx, bx - w, by - 1 - h, bx, by - 1 + d - h, '#d8d2c6', 1.6, 'butt'); line(ctx, bx, by - 1 + d - h, bx + w, by - 1 - h, '#b4ad9f', 1.6, 'butt');
+  gable(ctx, bx, by - 1 - h, w, d, 11, SLATE, o.se === 3, '#eee6d4', true);
+  circ(ctx, bx - w / 2, by - 1 - h + w / 4 - 3.4, 1.8, '#d49b2b'); circ(ctx, bx - w / 2, by - 1 - h + w / 4 - 3.4, 0.8, '#fff0b0');
   CM.ISO_LIGHTS.library = [[8, -6], [16, -10]];
 };
 B.bakery = (ctx, x, y, o) => {
@@ -328,8 +336,8 @@ B.bakery = (ctx, x, y, o) => {
   box(ctx, bx, by, w, d, h, PL, S(PL, -0.02), S(PL, -0.18)); timberL(ctx, bx, by, w, d, h);
   doorL(ctx, ...fL(bx, by, w, d, 0.22), 1);
   const wp = fL(bx, by, w, d, 0.62); winL(ctx, wp[0], wp[1] - 4, 1.2, true); ell(ctx, wp[0] + 2.4, wp[1] - 3.2, 1.6, 0.8, '#c98a3a');
-  chimney(ctx, bx + 8, by - h - 3, 9);
-  gable(ctx, bx, by - h, w, d, 11, THATCH, o.se === 3);
+  gable(ctx, bx, by - h, w, d, 11, THATCH, o.se === 3, S(PL, -0.18));
+  const ch = roofChim(ctx, bx, by - h, w, d, 11, 4);
   // horno de barro
   const ox = x + 18, oy = y + 4;
   ctx.beginPath(); ctx.ellipse(ox, oy, 9, 4.5, 0, 0, Math.PI); ctx.lineTo(ox - 9, oy); ctx.ellipse(ox, oy, 9, 9, 0, Math.PI, 0); ctx.closePath(); ctx.fillStyle = '#c96a44'; ctx.fill();
@@ -337,7 +345,7 @@ B.bakery = (ctx, x, y, o) => {
   ctx.beginPath(); ctx.ellipse(ox - 3, oy + 2, 3, 3.4, 0, Math.PI, 0); ctx.closePath(); ctx.fillStyle = '#2b1d22'; ctx.fill();
   circ(ctx, ox - 3, oy + 0.8, 1.6, `rgba(255,${170 + Math.sin(o.t / 120) * 40},60,0.95)`);
   CM.ISO_LIGHTS.bakery = [[-6, -3], [15, 5]];
-  CM.ISO_SMOKE.bakery = [[2, -25]];
+  CM.ISO_SMOKE.bakery = [[ch[0] - x, ch[1] - y - 1]];
 };
 B.sawmill = (ctx, x, y, o) => {
   shadow(ctx, x + 3, y + 4, 30, 12);
@@ -350,7 +358,7 @@ B.sawmill = (ctx, x, y, o) => {
   ctx.beginPath(); ctx.arc(0, 0, 4.4, 0, Math.PI * 2); ctx.fillStyle = '#d8dce6'; ctx.fill();
   for (let k = 0; k < 8; k++) { const t = a + k * Math.PI / 4; poly(ctx, [Math.cos(t) * 4.4, Math.sin(t) * 4.4, Math.cos(t + 0.25) * 5.6, Math.sin(t + 0.25) * 5.6, Math.cos(t + 0.4) * 4.4, Math.sin(t + 0.4) * 4.4], '#b4b8c8'); }
   circ(ctx, 0, 0, 1.2, '#5c5a66'); ctx.restore();
-  gable(ctx, x, y - 16, 22, 11, 7, THATCH, o.se === 3);
+  gable(ctx, x, y - 16, 22, 11, 7, THATCH, o.se === 3, S(WOOD, -0.25));
   // tablas apiladas
   for (let k = 0; k < 3; k++) box(ctx, x + 22, y + 8 - k * 1.6, 8, 2, 1.6, '#e0b47a', '#c9955f', '#a8774c');
 };
@@ -362,13 +370,13 @@ B.smithy = (ctx, x, y, o) => {
   // fragua encendida en la fachada
   const fp = fL(bx, by, w, d, 0.68); poly(ctx, [fp[0], fp[1], fp[0] + 6, fp[1] + 3, fp[0] + 6, fp[1] - 5, fp[0], fp[1] - 8], '#2b1d22');
   poly(ctx, [fp[0] + 1, fp[1] - 1, fp[0] + 5, fp[1] + 1, fp[0] + 5, fp[1] - 3, fp[0] + 1, fp[1] - 5], `rgba(255,${140 + Math.sin(o.t / 100) * 50},50,0.95)`);
-  chimney(ctx, bx - 8, by - h - 3, 12);
-  gable(ctx, bx, by - h, w, d, 10, SLATE, o.se === 3);
+  gable(ctx, bx, by - h, w, d, 10, SLATE, o.se === 3, '#6d6a86');
+  const ch = roofChim(ctx, bx, by - h, w, d, 10, -5);
   // yunque
   const ax = x + 19, ay = y + 5;
   box(ctx, ax, ay, 2.4, 1.2, 4, '#5c5a66', '#4a4854', '#3a3844'); box(ctx, ax, ay - 4, 5, 2, 2, '#7a7f87', '#5c6168', '#4a4e54');
   CM.ISO_LIGHTS.smithy = [[-4, 0]];
-  CM.ISO_SMOKE.smithy = [[-13, -30]];
+  CM.ISO_SMOKE.smithy = [[ch[0] - x, ch[1] - y - 1]];
 };
 B.barracks = (ctx, x, y, o) => {
   const bx = x - 2, by = y + 1, w = 25, d = 11, h = 16;
@@ -377,16 +385,34 @@ B.barracks = (ctx, x, y, o) => {
   doorL(ctx, ...fL(bx, by, w, d, 0.5), 1.15);
   [0.2, 0.8].forEach(t => { const p = fL(bx, by, w, d, t); poly(ctx, [p[0], p[1] - 4, p[0] + 3.4, p[1] - 2.3, p[0] + 3.4, p[1] - 10, p[0], p[1] - 11.7], '#3c4cb0'); circ(ctx, p[0] + 1.7, p[1] - 7, 1, '#f5d55a'); });
   winR(ctx, ...((p) => [p[0], p[1] - 6])(fR(bx, by, w, d, 0.5)), 1, o.lit);
-  gable(ctx, bx, by - h, w, d, 13, RED, o.se === 3);
+  gable(ctx, bx, by - h, w, d, 13, RED, o.se === 3, S(WOOD, -0.22));
   // estandarte y muñeco de práctica
   const sx = x + 27, sy = y + 4; line(ctx, sx, sy, sx, sy - 24, '#6e4a2e', 1.3); poly(ctx, [sx, sy - 24, sx + 7, sy - 22, sx + 7, sy - 14, sx, sy - 16], '#3c4cb0'); circ(ctx, sx + 3.6, sy - 19, 1.3, '#f5d55a');
   const dx = x - 30, dy = y + 3; line(ctx, dx, dy, dx, dy - 13, '#6e4a2e', 1.3); line(ctx, dx - 4, dy - 9, dx + 4, dy - 9, '#6e4a2e', 1.3); ell(ctx, dx, dy - 8, 2.4, 3.4, '#e0c070'); circ(ctx, dx, dy - 13, 2, '#e0c070');
   CM.ISO_LIGHTS.barracks = [[13, -6]];
 };
 B.wall = (ctx, x, y, o) => {
-  // tramo de muralla en diagonal, de esquina a esquina
-  const seg = (sx, sy) => { box(ctx, sx, sy, 7, 3.5, 12, '#d8d2c6', '#c4bdb0', '#a09a8e'); stoneL(ctx, sx, sy, 7, 3.5, 12); box(ctx, sx - 3.5, sy - 12 - 1.75 + 1.75, 2, 1, 3.5, '#e2ddd2', '#ccc5b8', '#a8a296'); box(ctx, sx + 3.5, sy - 12 + 1.75 - 1.75, 2, 1, 3.5, '#e2ddd2', '#ccc5b8', '#a8a296'); if (o.se === 3) poly(ctx, [sx - 7, sy - 12, sx, sy - 15.5, sx + 7, sy - 12, sx, sy - 8.5], '#f4f8ff'); };
-  for (let k = 0; k < 4; k++) seg(x - 21 + k * 14, y - 10.5 + k * 7);
+  // tramo continuo de muralla en diagonal (eje X 3D, de borde a borde) con una torre en el medio
+  const L = 20, T = 3.6, Hh = 13, sn = o.se === 3, p = P3(x, y);
+  const cTop = sn ? '#f4f8ff' : '#e2ddd2';
+  shadow(ctx, x + 3, y + 4, 30, 8);
+  const seg = (x0, x1) => {
+    prism(ctx, x, y, x0, x1, -T, T, 0, Hh, cTop, '#d2ccbf', '#a8a296');
+    ctx.strokeStyle = 'rgba(70,60,80,0.25)'; ctx.lineWidth = 0.7;
+    for (let r = 1; r * 3.2 < Hh; r++) { const a = p(x0, T, r * 3.2), b = p(x1, T, r * 3.2); ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke(); for (let X = x0 + 1.5 + (r % 2) * 3; X < x1 - 0.5; X += 6) { const q = p(X, T, r * 3.2), q2 = p(X, T, (r - 1) * 3.2); ctx.beginPath(); ctx.moveTo(...q); ctx.lineTo(...q2); ctx.stroke(); } }
+    for (let X = x0 + 0.6; X < x1 - 2; X += 4.6) prism(ctx, x, y, X, X + 2.6, T - 1.8, T, Hh, Hh + 3, sn ? '#f4f8ff' : '#ece7dc', '#d8d2c6', '#b0aa9e');
+  };
+  seg(-L, -6);
+  // torre
+  const t = 6, th = 22;
+  prism(ctx, x, y, -t, t, -t, t, 0, th, cTop, '#d8d2c6', '#aaa498');
+  ctx.strokeStyle = 'rgba(70,60,80,0.25)'; ctx.lineWidth = 0.7;
+  for (let r = 1; r * 3.2 < th; r++) { [[p(-t, t, r * 3.2), p(t, t, r * 3.2)], [p(t, t, r * 3.2), p(t, -t, r * 3.2)]].forEach(([a, b]) => { ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke(); }); }
+  for (let k = 0; k < 3; k++) { const X = -t + 0.4 + k * 4.2; prism(ctx, x, y, X, X + 2.6, t - 1.8, t, th, th + 3.4, sn ? '#f4f8ff' : '#ece7dc', '#e0dace', '#b4ae a2'.replace(' ', '')); }
+  for (let k = 0; k < 3; k++) { const Y = t - 3 - k * 4.2; prism(ctx, x, y, t - 1.8, t, Y, Y + 2.6, th, th + 3.4, sn ? '#f4f8ff' : '#ece7dc', '#e0dace', '#b4aea2'); }
+  const gp = p(0, t, 0); poly(ctx, [gp[0] - 3, gp[1] - 1.5, gp[0] + 3, gp[1] + 1.5, gp[0] + 3, gp[1] - 7.5, gp[0], gp[1] - 10, gp[0] - 3, gp[1] - 10.5], '#5e3b28');
+  const wp = p(t, 0, 14); poly(ctx, [wp[0] - 0.8, wp[1] + 0.4, wp[0] + 0.8, wp[1] - 0.4, wp[0] + 0.8, wp[1] - 5.4, wp[0] - 0.8, wp[1] - 4.6], '#2b2335');
+  seg(6, L);
 };
 B.scaffold = (ctx, x, y, o) => {
   shadow(ctx, x + 3, y + 4, 26, 10);

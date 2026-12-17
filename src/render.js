@@ -128,6 +128,7 @@ R.draw = function (st, dt) {
         }
       }
       if (T.f && T.f !== 'stump' && !(T.b && T.b.id === 'stable')) {
+        o.ter = T.t;
         if (!T.b || T.f === 'wolves' || T.f === 'bandits') A.feature(x, cx, ty0, T.f, o);
         if (T.f === 'bandits') lights.push([cx + 12, ty0 + 4, 'camp']);
         if (T.f === 'village') lights.push([cx + 2, ty0 + 8, 'camp']);

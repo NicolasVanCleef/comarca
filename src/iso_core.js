@@ -35,34 +35,69 @@ function box(ctx, x, y, w, d, h, top, left, right) {
 }
 /* caja con un color: caras sombreadas automáticamente */
 const box1 = (ctx, x, y, w, d, h, c) => box(ctx, x, y, w, d, h, S(c, 0.12), S(c, -0.02), S(c, -0.2));
-/* techo a dos aguas sobre una caja; (x,y) = centro de la base del techo (arriba de las paredes) */
+/* proyección 3D: X hacia abajo-derecha, Y hacia abajo-izquierda, Z arriba. (bx,by) = origen en pantalla */
 const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-function gable(ctx, x, y, w, d, rh, c, snow) {
-  const L = [x - w - 2.5, y + 0.8], F = [x, y + d + 2], R = [x + w + 2.5, y + 0.8];
-  const r1 = [x - w * 0.9 - 2, y - rh], r2 = [x + w * 0.1, y + d - rh], r3 = [x + w + 2, y - rh * 0.88];
-  poly(ctx, [...L, ...F, ...r2, ...r1], S(c, 0.1));
-  poly(ctx, [...F, ...R, ...r3, ...r2], S(c, -0.22));
-  ctx.strokeStyle = S(c, -0.1); ctx.lineWidth = 0.8;
-  for (let k = 1; k < 4; k++) { const t = k / 4, p0 = lerp(L, r1, t), p1 = lerp(F, r2, t); ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke(); }
-  line(ctx, L[0], L[1], F[0], F[1], S(c, -0.35), 1.2);
-  line(ctx, r1[0], r1[1], r2[0], r2[1], S(c, 0.35), 1.4);
-  if (snow) { const a1 = lerp(r1, L, 0.45), a2 = lerp(r2, F, 0.45), b2 = lerp(r2, F, 0.3), b3 = lerp(r3, R, 0.3); poly(ctx, [...r1, ...r2, ...a2, ...a1], '#f4f8ff'); poly(ctx, [...r2, ...r3, ...b3, ...b2], '#d6deee'); }
+const P3 = (bx, by) => (X, Y, Z) => [bx + (X - Y), by + (X + Y) * 0.5 - Z];
+/* techo a dos aguas con cumbrera a lo largo de X. (x,y) = centro de la base del techo (arriba de las paredes).
+   w y d son las medidas de pantalla de la caja de abajo (w = semiancho, d = semiprofundidad) */
+function gable(ctx, x, y, w, d, rh, c, snow, wall, mir) {
+  if (mir) { ctx.save(); ctx.translate(x, 0); ctx.scale(-1, 1); ctx.translate(-x, 0); }
+  const p = P3(x, y), a = w / 2, b = d, o = 2.2, kF = mir ? -0.14 : 0.08, kE = mir ? -0.42 : -0.35;
+  const FL = p(-a - o, b + o, 0), FR = p(a + o, b + o, 0), RT = p(a + o, 0, rh), LT = p(-a - o, 0, rh), BL = p(-a - o, -b - o, 0), BR = p(a + o, -b - o, 0);
+  // faldón de atrás (sólo asoma el borde)
+  poly(ctx, [...BL, ...BR, ...RT, ...LT], S(c, -0.32));
+  // hastial: triángulo de pared en el extremo +X
+  const g1 = p(a, b, 0), g2 = p(a, -b, 0), g3 = p(a, 0, rh - 1);
+  poly(ctx, [...g1, ...g2, ...g3], wall || S('#efe2c4', -0.2));
+  line(ctx, g1[0], g1[1] - 0.5, g2[0], g2[1] - 0.5, 'rgba(27,20,36,0.25)', 1.4, 'butt');
+  // borde del faldón de atrás sobre el hastial
+  poly(ctx, [...BR, ...RT, RT[0], RT[1] + 1.8, BR[0], BR[1] + 1.6], S(c, -0.45));
+  // faldón del frente
+  poly(ctx, [...FL, ...FR, ...RT, ...LT], S(c, kF));
+  ctx.strokeStyle = S(c, kF - 0.2); ctx.lineWidth = 0.8;
+  for (let k = 1; k < 4; k++) { const t = k / 4, q0 = lerp(FL, LT, t), q1 = lerp(FR, RT, t); ctx.beginPath(); ctx.moveTo(q0[0], q0[1]); ctx.lineTo(q1[0], q1[1]); ctx.stroke(); }
+  // canto del faldón (grosor) y borde hacia el hastial
+  poly(ctx, [...FL, ...FR, FR[0], FR[1] + 1.6, FL[0], FL[1] + 1.6], S(c, kE));
+  poly(ctx, [...FR, ...RT, RT[0], RT[1] + 1.8, FR[0], FR[1] + 1.6], S(c, -0.25));
+  line(ctx, LT[0], LT[1], RT[0], RT[1], S(c, 0.32), 1.4);
+  if (snow) { const s1 = lerp(LT, FL, 0.5), s2 = lerp(RT, FR, 0.5); poly(ctx, [...LT, ...RT, ...s2, ...s1], mir ? '#e4eaf4' : '#f4f8ff'); line(ctx, s1[0], s1[1], s2[0], s2[1], '#d6deee', 1.2); }
+  if (mir) ctx.restore();
 }
-/* techo a cuatro aguas (pirámide alargada) */
+/* punto sobre el faldón del frente de un techo (para chimeneas): dx = desplazamiento en pantalla desde el centro */
+function roofPt(x, y, w, d, rh, dx, yf = 0.3) {
+  const a = w / 2, b = d, Y = b * yf, X = Math.max(-a + 2.5, Math.min(a - 2.5, dx + Y)), Z = rh * (1 - Y / (b + 2.2));
+  return [...P3(x, y)(X, Y, Z), rh - Z];
+}
+/* prisma alineado a los ejes 3D (caras visibles: +Y izquierda, +X derecha, tapa) */
+function prism(ctx, x, y, x0, x1, y0, y1, z0, z1, top, left, right) {
+  const p = P3(x, y);
+  poly(ctx, [...p(x0, y1, z0), ...p(x1, y1, z0), ...p(x1, y1, z1), ...p(x0, y1, z1)], left);
+  poly(ctx, [...p(x1, y1, z0), ...p(x1, y0, z0), ...p(x1, y0, z1), ...p(x1, y1, z1)], right);
+  poly(ctx, [...p(x0, y0, z1), ...p(x1, y0, z1), ...p(x1, y1, z1), ...p(x0, y1, z1)], top);
+}
+/* techo a cuatro aguas */
 function hip(ctx, x, y, w, d, rh, c, snow) {
-  const o = 2;
-  const L = [x - w - o, y], F = [x, y + d + o * 0.6], R = [x + w + o, y], B = [x, y - d - o * 0.6];
-  const r1 = [x - w * 0.35, y - rh], r2 = [x + w * 0.35, y - rh];
-  poly(ctx, [...B, ...L, ...r1], S(c, 0.25));
-  poly(ctx, [...L, ...F, ...r2, ...r1], S(c, 0.08));
-  poly(ctx, [...F, ...R, ...r2], S(c, -0.22));
-  poly(ctx, [...R, ...B, ...r1, ...r2], S(c, -0.05));
-  if (snow) { poly(ctx, [...r1, ...r2, x + w * 0.4, y - rh * 0.6, x - w * 0.45, y - rh * 0.6], '#f4f8ff'); }
+  const p = P3(x, y), a = w / 2, b = d, o = 2;
+  const E1 = p(-a - o, b + o, 0), E2 = p(a + o, b + o, 0), E3 = p(a + o, -b - o, 0), E4 = p(-a - o, -b - o, 0);
+  const rl = Math.max(0, a - b) + a * 0.35, R1 = p(-rl, 0, rh), R2 = p(rl, 0, rh);
+  poly(ctx, [...E3, ...E4, ...R1, ...R2], S(c, -0.3));
+  poly(ctx, [...E4, ...E1, ...R1], S(c, 0.25));
+  poly(ctx, [...E2, ...E3, ...R2], S(c, -0.2));
+  poly(ctx, [...E1, ...E2, ...R2, ...R1], S(c, 0.08));
+  poly(ctx, [...E1, ...E2, E2[0], E2[1] + 1.6, E1[0], E1[1] + 1.6], S(c, -0.35));
+  poly(ctx, [...E2, ...E3, E3[0], E3[1] + 1.6, E2[0], E2[1] + 1.6], S(c, -0.45));
+  line(ctx, R1[0], R1[1], R2[0], R2[1], S(c, 0.32), 1.3);
+  line(ctx, E2[0], E2[1], R2[0], R2[1], S(c, -0.05), 0.8);
+  if (snow) { const q1 = lerp(R1, E1, 0.45), q2 = lerp(R2, E2, 0.45), q3 = lerp(R2, E3, 0.45); poly(ctx, [...R1, ...R2, ...q2, ...q1], '#f4f8ff'); poly(ctx, [...R2, ...q3, ...q2], '#dfe6f2'); }
 }
+/* pirámide (techos de torre) */
 function pyramid(ctx, x, y, w, d, rh, c, snow) {
-  poly(ctx, [x - w, y, x, y + d, x, y - rh], S(c, 0.12));
-  poly(ctx, [x, y + d, x + w, y, x, y - rh], S(c, -0.2));
-  if (snow) { poly(ctx, [x - w * 0.35, y - rh * 0.62, x, y - rh * 0.6 + d * 0.3, x, y - rh], '#f4f8ff'); poly(ctx, [x, y - rh * 0.6 + d * 0.3, x + w * 0.35, y - rh * 0.62, x, y - rh], '#d6deee'); }
+  const p = P3(x, y), a = w / 2, b = d;
+  const E1 = p(-a, b, 0), E2 = p(a, b, 0), E3 = p(a, -b, 0), E4 = p(-a, -b, 0), T = p(0, 0, rh);
+  poly(ctx, [...E4, ...E1, ...T], S(c, 0.25));
+  poly(ctx, [...E2, ...E3, ...T], S(c, -0.22));
+  poly(ctx, [...E1, ...E2, ...T], S(c, 0.08));
+  if (snow) { const k = 0.55, q1 = lerp(T, E1, k), q2 = lerp(T, E2, k), q3 = lerp(T, E3, k); poly(ctx, [...T, ...q1, ...q2], '#f4f8ff'); poly(ctx, [...T, ...q2, ...q3], '#d6deee'); }
 }
 function cyl(ctx, x, y, r, h, c, rd) {
   rd = rd || r * 0.5;
@@ -83,7 +118,7 @@ function winR(ctx, x, y, s, lit) { const w = 3.4 * s, h = 4.4 * s; poly(ctx, [x,
 function doorL(ctx, x, y, s, c = '#7a4a2a') { const w = 3.6 * s, h = 6.2 * s; poly(ctx, [x, y, x + w, y + w * 0.5, x + w, y + w * 0.5 - h, x, y - h], c); poly(ctx, [x + 0.5, y - 0.2, x + w * 0.45, y + w * 0.22, x + w * 0.45, y + w * 0.22 - h + 1, x + 0.5, y - h + 1], S(c, 0.15)); circ(ctx, x + w * 0.75, y + w * 0.37 - h * 0.45, 0.6, '#f5d55a'); }
 function doorR(ctx, x, y, s, c = '#6a3f24') { const w = 3.6 * s, h = 6.2 * s; poly(ctx, [x, y, x + w, y - w * 0.5, x + w, y - w * 0.5 - h, x, y - h], c); circ(ctx, x + w * 0.25, y - w * 0.12 - h * 0.45, 0.6, '#f5d55a'); }
 function shadow(ctx, x, y, rx, ry) { ell(ctx, x, y, rx, ry, 'rgba(20,24,40,0.18)'); }
-A.prim = { lerp, poly, circ, ell, line, diamond, box, box1, gable, hip, pyramid, cyl, cone, winL, winR, doorL, doorR, shadow };
+A.prim = { P3, roofPt, prism, lerp, poly, circ, ell, line, diamond, box, box1, gable, hip, pyramid, cyl, cone, winL, winR, doorL, doorR, shadow };
 
 /* ---------- paletas por estación ---------- */
 A.SEASON = [

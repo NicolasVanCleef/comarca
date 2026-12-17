@@ -258,7 +258,7 @@ function tilePic(i) {
   const st = G.st, T = st.tiles[i], se = CM.season(st), A = CM.Art;
   if (!T.ex) { const c = document.createElement('canvas'); c.width = c.height = 240; const x = c.getContext('2d'); x.scale(2, 2); x.translate(60, 80); A.fog(x, 0, A.LH, T.v, true, 0); x.drawImage(CM.icon('explore', 1), -12, -30, 24, 24); return c.toDataURL(); }
   return R.tileImage({ t: T.t === 'forest' || T.t === 'mountain' ? 'grass' : T.t, v: T.v, se }, x => {
-    const o = { se, t: 0, lit: 0, lvl: T.b && T.b.lvl || 1, crop: T.b && T.b.id === 'farm' ? CM.farmLook(st, T) : '' };
+    const o = { se, t: 0, lit: 0, lvl: T.b && T.b.lvl || 1, crop: T.b && T.b.id === 'farm' ? CM.farmLook(st, T) : '', ter: T.t };
     if (T.t === 'mountain') A.mountain(x, 0, 0, T.v, se);
     if (T.t === 'forest' && !T.b) A.forest(x, 0, 0, T.v, se, false, 0);
     if (T.b) A.building(x, 0, 0, T.b.left ? 'scaffold' : T.b.id, o);
