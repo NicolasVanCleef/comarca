@@ -1,88 +1,13 @@
 /* COMARCA — interfaz de héroes y pantalla de combate */
 'use strict';
 (function () {
-const CM = window.CM, U = CM.UI, S = CM.Sound, C = CM.C;
+const CM = window.CM, U = CM.UI, S = CM.Sound;
 const $ = s => document.querySelector(s);
 const ico = U.ico;
 const G = CM.G;
 
-/* ================= sprites de combate (16×16, mirando a la derecha) ================= */
-function human(D, o) {
-  const k = C.k, skin = o.skin || C.skin[2], body = o.body, dark = o.dark || body, legs = o.legs || C.wood[1];
-  const y0 = o.bob ? 1 : 0;
-  if (o.cape) { D.rect(3, 6 + y0, 3, 8, k); D.rect(4, 7 + y0, 2, 6, o.cape); }
-  // piernas
-  D.rect(5, 11 + y0, 6, 5 - y0, k); D.rect(6, 11 + y0, 1, 4 - y0, legs); D.rect(9, 11 + y0, 1, 4 - y0, legs);
-  // cuerpo
-  D.rect(4, 6 + y0, 8, 6, k); D.rect(5, 7 + y0, 6, 4, body); D.rect(5, 7 + y0, 1, 4, 'rgba(255,255,255,0.25)'); D.rect(9, 7 + y0, 2, 4, dark);
-  if (o.belt) D.rect(5, 10 + y0, 6, 1, o.belt);
-  // cabeza
-  D.rect(5, 1 + y0, 6, 6, k); D.rect(6, 2 + y0, 4, 4, skin); D.px(9, 3 + y0, k);
-  if (o.head) o.head(D, y0);
-  if (o.weapon) o.weapon(D, y0);
-  if (o.off) o.off(D, y0);
-}
-const HERO_ART = {
-  knight: (D, f) => human(D, { body: '#9894ae', dark: '#6d6a86', legs: '#454b64', bob: f, belt: C.gold[1],
-    head: (D, y) => { D.rect(5, 1 + y, 6, 4, C.k); D.rect(6, 1 + y, 4, 3, '#c8c4d9'); D.rect(8, 3 + y, 2, 1, C.k); D.px(7, 0 + y, C.red[2]); },
-    weapon: (D, y) => { D.rect(12, 2 + y, 1, 8, '#e2e8f6'); D.rect(11, 9 + y, 3, 1, C.gold[1]); D.px(12, 10 + y, C.wood[1]); },
-    off: (D, y) => { D.rect(2, 6 + y, 5, 6, C.k); D.rect(3, 7 + y, 3, 4, C.blue[2]); D.px(4, 8 + y, C.gold[2]); } }),
-  archer: (D, f) => human(D, { body: C.green[3], dark: C.green[2], bob: f, belt: C.wood[2],
-    head: (D, y) => { D.rect(5, 1 + y, 5, 3, C.green[2]); D.rect(5, 1 + y, 1, 5, C.green[2]); },
-    weapon: (D, y) => { for (let j = 0; j < 9; j++) D.px(12 + (j > 1 && j < 7 ? 1 : 0), 2 + j + y, C.wood[2]); D.rect(12, 3 + y, 1, 7, 'rgba(255,255,255,0.6)'); },
-    off: (D, y) => { D.rect(3, 6 + y, 2, 5, C.wood[1]); D.px(3, 5 + y, '#ffffff'); D.px(4, 5 + y, '#ffffff'); } }),
-  cleric: (D, f) => human(D, { body: '#f4f2fa', dark: '#b9b4c8', legs: '#b9b4c8', bob: f, belt: C.gold[2],
-    head: (D, y) => { D.rect(5, 1 + y, 6, 2, C.gold[2]); D.px(5, 2 + y, C.gold[1]); },
-    weapon: (D, y) => { D.rect(12, 1 + y, 1, 14, C.wood[2]); D.rect(11, 1 + y, 3, 3, C.k); D.px(12, 2 + y, C.gold[3]); },
-    off: (D, y) => { D.rect(6, 8 + y, 3, 1, C.gold[2]); D.rect(7, 7 + y, 1, 3, C.gold[2]); } }),
-  rogue: (D, f) => human(D, { body: C.purple[1], dark: C.purple[0], legs: '#2b2335', bob: f, cape: C.purple[0],
-    head: (D, y) => { D.rect(5, 1 + y, 6, 3, C.purple[0]); D.rect(5, 1 + y, 1, 5, C.purple[0]); D.rect(8, 4 + y, 3, 1, C.purple[0]); },
-    weapon: (D, y) => { D.rect(12, 7 + y, 3, 1, '#e2e8f6'); D.px(11, 7 + y, C.wood[1]); },
-    off: (D, y) => { D.rect(2, 8 + y, 2, 1, '#e2e8f6'); } }),
-  mage: (D, f) => human(D, { body: C.red[2], dark: C.red[1], legs: C.red[1], bob: f, belt: C.gold[2],
-    head: (D, y) => { D.rect(4, 0 + y, 8, 2, C.k); D.rect(5, 0 + y, 6, 1, C.red[1]); D.rect(6, -3 + y, 4, 3, C.k); D.rect(7, -2 + y, 2, 2, C.red[2]); D.px(8, -4 + y, C.k); D.rect(6, 5 + y, 4, 2, '#e2e8f6'); },
-    weapon: (D, y) => { D.rect(12, 2 + y, 1, 13, C.wood[1]); D.rect(11, 0 + y, 3, 3, C.k); D.px(12, 1 + y, f ? '#ffe08a' : '#a9dcf6'); } }),
-};
-const ENEMY_ART = {
-  wolf: (D, f) => { D.map(0, 5 + f, ['.......k.k......', '......kgkgk.....', 'kk...kggggkk....', 'kgkkkgggEgggk...', '.kgggggggggggk..', '..kgggggggggk...', '..kgk.kgk.kgk...', '..kk..kk..kk....'].map(r => r.split('').reverse().join('')), { k: C.k, g: '#9894ae', E: '#e04a3a' }); },
-  alpha: (D, f) => { D.map(0, 4 + f, ['.......k.k......', '......kwkwk.....', 'kk...kwwwwkk....', 'kgkkkwgwEgggk...', '.kgggggggggggk..', '.kgggggggggggk..', '..kgggggggggk...', '..kgk.kgk.kgk...', '..kk..kk..kk....'].map(r => r.split('').reverse().join('')), { k: C.k, g: '#4d4a62', w: '#e2e8f6', E: '#ff5a3a' }); },
-  bandit: (D, f) => human(D, { body: C.wood[2], dark: C.wood[1], bob: f, belt: C.k,
-    head: (D, y) => { D.rect(5, 1 + y, 6, 3, C.wood[0]); D.rect(6, 4 + y, 4, 2, C.red[2]); },
-    weapon: (D, y) => { D.rect(12, 3 + y, 1, 7, '#c8c4d9'); D.rect(11, 9 + y, 3, 1, C.wood[0]); } }),
-  archerB: (D, f) => human(D, { body: '#6b4630', dark: '#4e3326', bob: f,
-    head: (D, y) => { D.rect(5, 1 + y, 6, 3, '#3f2a20'); D.rect(6, 4 + y, 4, 2, '#454b64'); },
-    weapon: (D, y) => { for (let j = 0; j < 9; j++) D.px(12 + (j > 1 && j < 7 ? 1 : 0), 2 + j + y, C.wood[2]); } }),
-  chief: (D, f) => human(D, { body: '#2b2335', dark: '#1b1424', bob: f, cape: C.red[1], belt: C.gold[2],
-    head: (D, y) => { D.rect(4, 0 + y, 8, 2, C.k); D.rect(5, -1 + y, 6, 1, C.k); D.rect(6, 4 + y, 4, 2, C.wood[0]); },
-    weapon: (D, y) => { D.rect(12, 1 + y, 1, 12, C.wood[1]); D.rect(12, 1 + y, 3, 4, '#c8c4d9'); D.rect(12, 1 + y, 3, 1, C.k); } }),
-  raider: (D, f) => human(D, { body: '#8a5d3d', dark: '#6b4630', bob: f, belt: '#e2e8f6',
-    head: (D, y) => { D.rect(5, 0 + y, 6, 3, '#9894ae'); D.px(4, 0 + y, '#fff8ea'); D.px(4, -1 + y, '#fff8ea'); D.px(11, 0 + y, '#fff8ea'); D.px(11, -1 + y, '#fff8ea'); D.rect(6, 5 + y, 4, 2, C.gold[1]); },
-    weapon: (D, y) => { D.rect(12, 2 + y, 1, 10, C.wood[1]); D.rect(12, 2 + y, 3, 3, '#c8c4d9'); } }),
-  berserk: (D, f) => human(D, { body: '#e0a07a', dark: '#b8775a', legs: '#6b4630', bob: f, belt: C.wood[0],
-    head: (D, y) => { D.rect(5, 1 + y, 6, 2, C.red[1]); D.rect(6, 5 + y, 4, 2, C.red[1]); },
-    weapon: (D, y) => { D.rect(12, 2 + y, 1, 10, C.wood[1]); D.rect(12, 2 + y, 3, 4, '#c8c4d9'); },
-    off: (D, y) => { D.rect(2, 4 + y, 1, 8, C.wood[1]); D.rect(0, 4 + y, 3, 3, '#c8c4d9'); } }),
-  shaman: (D, f) => human(D, { body: '#2f7354', dark: '#225545', bob: f, belt: C.gold[1],
-    head: (D, y) => { D.rect(5, 1 + y, 6, 5, '#e2d2a8'); D.px(7, 3 + y, C.k); D.px(9, 3 + y, C.k); D.rect(7, 5 + y, 3, 1, C.red[2]); D.px(5, -1 + y, C.red[2]); D.px(7, -2 + y, C.gold[2]); D.px(9, -1 + y, C.blue[2]); },
-    weapon: (D, y) => { D.rect(12, 0 + y, 1, 15, C.wood[2]); D.rect(11, 0 + y, 3, 2, '#fff8ea'); D.px(12, 2 + y, f ? '#c4a0ff' : '#8a5ad0'); } }),
-  warlord: (D, f) => human(D, { body: '#454b64', dark: '#2f3346', bob: f, cape: C.red[0], belt: C.gold[2],
-    head: (D, y) => { D.rect(4, -1 + y, 8, 4, '#6d6a86'); D.px(3, -1 + y, '#fff8ea'); D.px(3, -2 + y, '#fff8ea'); D.px(12, -1 + y, '#fff8ea'); D.px(12, -2 + y, '#fff8ea'); D.rect(6, 5 + y, 4, 2, '#4e3326'); },
-    weapon: (D, y) => { D.rect(12, 0 + y, 1, 14, C.wood[0]); D.rect(11, 0 + y, 5, 5, '#c8c4d9'); D.rect(11, 0 + y, 5, 1, C.k); D.rect(11, 4 + y, 5, 1, C.k); } }),
-};
-const militiaArt = (D, f) => human(D, { body: C.wall[1], dark: C.wall[0], bob: f, head: (D, y) => { D.rect(5, 1 + y, 6, 2, '#9894ae'); }, weapon: (D, y) => { D.rect(12, -2 + y, 1, 14, C.wood[2]); D.px(12, -3 + y, '#e2e8f6'); } });
-CM.heroSprite = (cls, f) => CM.sprite('hs:' + cls + f, () => CM.mk(16, 20, D => { D.ctx.translate(0, 4); HERO_ART[cls](D, f); }));
-CM.enemySprite = (k, f) => CM.sprite('es:' + k + f, () => CM.mk(16, 20, D => { D.ctx.translate(16, 4); D.ctx.scale(-1, 1); ENEMY_ART[k](D, f); }));
-CM.militiaSprite = f => CM.sprite('ms:' + f, () => CM.mk(16, 20, D => { D.ctx.translate(0, 4); militiaArt(D, f); }));
-CM.heroURL = (cls, s = 3) => CM.sprite('hu:' + cls + s, () => { const c = document.createElement('canvas'); c.width = 16 * s; c.height = 20 * s; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(CM.heroSprite(cls, 0), 0, 0, 16 * s, 20 * s); return c.toDataURL(); });
+const A = CM.Art;
 const INT_ICON = { atk: 'sword', atkall: 'sword', def: 'shield', buff: 'up', heal: 'heart', debuff: 'skull' };
-const MINI = {
-  sword: ['......kk', '.....kIk', '....kIk.', 'k..kIk..', 'kkkIk...', '.kbk....', 'kbkk....', 'kk......'],
-  shield: ['.kkkkkk.', 'kuuuuuUk', 'kuuyuuUk', 'kuyyyuUk', 'kuuyuuUk', '.kuuuUk.', '..kuUk..', '...kk...'],
-  up: ['...kk...', '..kggk..', '.kggggk.', 'kkkggkkk', '...ggk..', '...ggk..', '...ggk..', '...kk...'],
-  heart: ['.kk.kk..', 'krrkrrk.', 'krrrrRk.', 'krrrrRk.', '.krrRk..', '..kRk...', '...k....', '........'],
-  skull: ['.kkkkk..', 'kmmmmmk.', 'kmkmkmk.', 'kmmmmmk.', '.kmkmk..', '.kkkkk..', '........', '........'],
-};
-const miniIcon = k => CM.sprite('mi:' + k, () => { const c = document.createElement('canvas'); c.width = c.height = 8; const x = c.getContext('2d'); MINI[k].forEach((r, j) => { for (let i = 0; i < 8; i++) { const ch = r[i]; if (ch !== '.') { x.fillStyle = CM.PAL[ch]; x.fillRect(i, j, 1, 1); } } }); return c; });
 
 /* ================= panel de héroes ================= */
 function heroCard(h, st) {
@@ -159,11 +84,11 @@ CM.PENDING_UI.invasion = function (st) {
 
 /* ================= pantalla de combate ================= */
 let B = null, active = null, pendingSkill = null, anim = { fx: [], t: 0, actor: null, target: null, floats: [], shake: {} }, busy = false, raf = 0;
-const VW = 128, VH = 112;
+const VW = 320, VH = 280, CS = 3;
 function layout() {
   const hs = B.heroes, es = B.enemies, pos = {};
-  hs.forEach((u, n) => { pos[u.uid] = { x: 16 + (n % 2) * 14, y: 30 + n * 26 }; });
-  es.forEach((u, n) => { pos[u.uid] = { x: 94 - (n % 2) * 16 + Math.floor(n / 3) * 4, y: 24 + (n % 3) * 26 + (n >= 3 ? 13 : 0) }; });
+  hs.forEach((u, n) => { pos[u.uid] = { x: 82 + (n % 2) * 30, y: 132 + n * 64 }; });
+  es.forEach((u, n) => { pos[u.uid] = { x: 240 - (n % 2) * 36 + Math.floor(n / 3) * 34, y: 124 + (n % 3) * 64 + (n >= 3 ? 30 : 0) }; });
   return pos;
 }
 function startBattle(kind, ids, tile, power) {
@@ -174,7 +99,7 @@ function startBattle(kind, ids, tile, power) {
   let el = $('#combat');
   if (!el) { el = document.createElement('div'); el.id = 'combat'; document.body.appendChild(el); }
   el.innerHTML = `<div class="cb-top"><b id="cbRound"></b><span id="cbTitle">${kind === 'invasion' ? 'Invasión' : kind === 'wolves' ? 'Lobos' : 'Bandidos'}</span><button class="pbtn small ghost" id="cbFlee">Retirarse</button></div>
-    <canvas id="cbScene" width="${VW * 4}" height="${VH * 4}"></canvas>
+    <canvas id="cbScene" width="${VW * CS}" height="${VH * CS}"></canvas>
     <div id="cbMsg"></div>
     <div id="cbHeroes"></div><div id="cbCards"></div>
     <button class="pbtn go big" id="cbFight">¡A luchar!</button>`;
@@ -231,7 +156,7 @@ function onSceneTap(ev) {
   const r = ev.target.getBoundingClientRect(), vx = (ev.clientX - r.left) / r.width * VW, vy = (ev.clientY - r.top) / r.height * VH;
   const pos = layout();
   let best = null, bd = 1e9;
-  B.heroes.concat(B.enemies).forEach(u => { const p = pos[u.uid]; const d = Math.hypot(vx - (p.x + 8), vy - (p.y + 10)); if (d < bd && d < 16) { bd = d; best = u; } });
+  B.heroes.concat(B.enemies).forEach(u => { const p = pos[u.uid]; const d = Math.hypot(vx - p.x, vy - (p.y - 22)); if (d < bd && d < 40) { bd = d; best = u; } });
   if (best) chooseTarget(best);
 }
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -261,14 +186,14 @@ async function playFx(fx, quick) {
       anim.lunge[f.u] = 0;
     } else if (f.t === 'dmg') {
       anim.flash[f.u] = 1; anim.shake[f.u] = 6;
-      anim.floats.push({ x: p.x + 8, y: p.y, s: (f.crit ? '¡' : '') + '-' + f.n + (f.crit ? '!' : ''), c: f.dot === 'burn' ? '#f2b544' : f.dot === 'bleed' ? '#ff6a6a' : '#ffffff', t: 0 });
-      if (f.sh) anim.floats.push({ x: p.x + 8, y: p.y - 6, s: '🛡' + f.sh, c: '#a9dcf6', t: 0 });
+      anim.floats.push({ x: p.x, y: p.y - 58, s: (f.crit ? '¡' : '') + '-' + f.n + (f.crit ? '!' : ''), c: f.dot === 'burn' ? '#f2b544' : f.dot === 'bleed' ? '#ff6a6a' : '#ffffff', t: 0 });
+      if (f.sh) anim.floats.push({ x: p.x, y: p.y - 72, s: 'escudo −' + f.sh, c: '#a9dcf6', t: 0 });
       S.play('bad');
       await wait(quick ? 120 : 200);
       anim.flash[f.u] = 0;
     } else if (f.t === 'heal') { anim.floats.push({ x: p.x + 8, y: p.y, s: '+' + f.n, c: '#8fd16a', t: 0 }); S.play('coin'); await wait(150); }
-    else if (f.t === 'miss') { anim.floats.push({ x: p.x + 8, y: p.y, s: 'Esquiva', c: '#d0d4ea', t: 0 }); await wait(150); }
-    else if (f.t === 'text') { if (p) anim.floats.push({ x: p.x + 8, y: p.y - 4, s: f.s, c: '#f5d55a', t: 0 }); await wait(160); }
+    else if (f.t === 'miss') { anim.floats.push({ x: p.x, y: p.y - 58, s: 'Esquiva', c: '#d0d4ea', t: 0 }); await wait(150); }
+    else if (f.t === 'text') { if (p) anim.floats.push({ x: p.x, y: p.y - 66, s: f.s, c: '#f5d55a', t: 0 }); await wait(160); }
     else if (f.t === 'down') { await wait(120); }
     renderUI();
   }
@@ -277,60 +202,56 @@ async function playFx(fx, quick) {
 function drawLoop(t) {
   if (!B || !G.inBattle) return;
   const cv = $('#cbScene'); if (!cv) return;
-  const x = cv.getContext('2d'); x.imageSmoothingEnabled = false;
-  x.setTransform(4, 0, 0, 4, 0, 0);
-  const st = G.st, winter = CM.isWinter(st), f = Math.floor(t / 450) % 2;
-  // fondo
-  const sky = x.createLinearGradient(0, 0, 0, 40); sky.addColorStop(0, winter ? '#9aa7c8' : '#7fc4ec'); sky.addColorStop(1, winter ? '#dfe7f6' : '#cdebf7');
-  x.fillStyle = sky; x.fillRect(0, 0, VW, 40);
-  x.fillStyle = winter ? '#c3cde6' : '#5f8f6a'; for (let i = 0; i < VW; i += 8) { const h = 6 + ((i * 7) % 5); x.fillRect(i, 34 - h, 8, h + 6); }
-  const se = CM.season(st);
-  for (let ty = 2; ty < 7; ty++) for (let tx = 0; tx < 8; tx++) CM.blit(x, CM.tileSprite('grass', tx * 3 + ty, winter, 0, se), tx * 16, ty * 16 + 4);
-  for (let i = 0; i < 4; i++) CM.blit(x, CM.forestSprite(i, winter, i % 2, se), i * 34 - 4, 10);
-  if (B.kind === 'invasion') { CM.blit(x, CM.buildSprite('house', 0, { se }), -4, 16); CM.blit(x, CM.buildSprite('tower', 0, { se }), -2, 84); }
+  const x = cv.getContext('2d');
+  x.setTransform(CS, 0, 0, CS, 0, 0);
+  const st = G.st, se = CM.season(st), P = A.SEASON[se];
+  // cielo, colinas y suelo
+  const sky = x.createLinearGradient(0, 0, 0, 90); sky.addColorStop(0, se === 3 ? '#a9b8d8' : '#8fd0f2'); sky.addColorStop(1, se === 3 ? '#e4ebf6' : '#d8f0fb');
+  x.fillStyle = sky; x.fillRect(0, 0, VW, 90);
+  x.fillStyle = se === 3 ? '#cfd8ea' : A.shade(P.dark, -0.1);
+  x.beginPath(); x.moveTo(0, 74); for (let i = 0; i <= VW; i += 20) x.lineTo(i, 64 + Math.sin(i * 0.05) * 10 + Math.sin(i * 0.13) * 4); x.lineTo(VW, 90); x.lineTo(0, 90); x.closePath(); x.fill();
+  const gr = x.createLinearGradient(0, 80, 0, VH); gr.addColorStop(0, se === 3 ? '#eef3fa' : P.grass2); gr.addColorStop(1, se === 3 ? '#d6deee' : P.dark);
+  x.fillStyle = gr; x.fillRect(0, 80, VW, VH - 80);
+  for (let k = 0; k < 40; k++) { const px = (k * 73.3) % VW, py = 90 + (k * 41.7) % (VH - 95); x.fillStyle = k % 2 ? (se === 3 ? '#ffffff' : P.tuft) : (se === 3 ? '#c9d4e8' : P.dark); x.beginPath(); x.moveTo(px - 2, py); x.lineTo(px, py - 4); x.lineTo(px + 2, py); x.fill(); }
+  [[18, 92, 0.9], [52, 86, 0.75], [292, 90, 0.85], [262, 84, 0.7], [150, 82, 0.6]].forEach(([tx, ty, sc], k) => A.tree(x, tx, ty, sc, se, k, k % 2 === 1, 0));
+  if (B.kind === 'invasion') { x.save(); x.translate(20, 150); x.scale(0.8, 0.8); A.building(x, 0, 0, 'tower', { se, t, lit: 0 }); x.restore(); x.save(); x.translate(26, 250); x.scale(0.7, 0.7); A.building(x, 0, 0, 'house', { se, t, lit: 0, lvl: 2 }); x.restore(); }
   const pos = layout();
   const units = B.heroes.concat(B.enemies).slice().sort((a, b) => pos[a.uid].y - pos[b.uid].y);
   units.forEach(u => {
     const p = pos[u.uid]; let ox = 0;
-    if (anim.lunge[u.uid]) ox = u.side === 'h' ? 6 : -6;
-    if (anim.shake[u.uid]) { ox += (anim.shake[u.uid] % 2 ? 1 : -1); anim.shake[u.uid]--; }
-    const X = Math.round(p.x + ox), Y = p.y;
-    x.fillStyle = 'rgba(27,20,36,0.3)'; x.fillRect(X + 3, Y + 19, 10, 2);
-    if (u.hp <= 0) { x.globalAlpha = 0.35; }
-    if (u.side === 'h' && u.militia) for (let m = 0; m < u.militia; m++) x.drawImage(CM.militiaSprite((f + m) % 2), X - 6 - (m % 2) * 5, Y + 3 + Math.floor(m / 2) * 5 - 4);
-    const spr = u.side === 'h' ? CM.heroSprite(u.cls, u.hp > 0 ? f : 0) : CM.enemySprite(u.k, u.hp > 0 ? f : 0);
-    x.drawImage(spr, X, Y);
-    if (anim.flash[u.uid]) { x.globalCompositeOperation = 'source-atop'; x.globalAlpha = 0.7; x.fillStyle = '#fff'; x.globalCompositeOperation = 'source-over'; x.globalAlpha = 0.55; x.drawImage(spr, X, Y); x.fillStyle = 'rgba(255,255,255,0.5)'; x.fillRect(X + 3, Y + 2, 10, 16); }
+    if (anim.lunge[u.uid]) ox = u.side === 'h' ? 14 : -14;
+    if (anim.shake[u.uid]) { ox += (anim.shake[u.uid] % 2 ? 2 : -2); anim.shake[u.uid]--; }
+    const X = p.x + ox, Y = p.y;
+    x.globalAlpha = u.hp <= 0 ? 0.35 : 1;
+    if (u.side === 'h' && u.militia) for (let m = 0; m < u.militia; m++) { x.save(); x.translate(X - 26 - (m % 2) * 13, Y - 10 - Math.floor(m / 2) * 10); x.scale(1.05, 1.05); A.militia(x, 0, 0, u.hp > 0 ? t : 0, m); x.restore(); }
+    x.save(); x.translate(X, Y); x.scale(1.5, 1.5);
+    if (u.side === 'h') A.hero(x, 0, 0, u.cls, u.hp > 0 ? t : 0); else A.enemy(x, 0, 0, u.k, u.hp > 0 ? t : 0);
+    x.restore();
+    if (anim.flash[u.uid]) { x.globalAlpha = 0.5; x.fillStyle = '#ffffff'; x.beginPath(); x.ellipse(X, Y - 22, 15, 25, 0, 0, Math.PI * 2); x.fill(); }
     x.globalAlpha = 1;
     if (u.hp > 0) {
-      // barra de vida
-      x.fillStyle = '#2b2335'; x.fillRect(X + 1, Y + 21, 14, 3);
-      x.fillStyle = u.side === 'h' ? '#e04a3a' : '#e9775a'; x.fillRect(X + 2, Y + 22, Math.max(1, 12 * u.hp / u.max), 1);
-      if (u.shield) { x.fillStyle = '#a9dcf6'; x.fillRect(X + 2, Y + 21, Math.min(12, u.shield), 1); }
-      // intención enemiga
+      x.fillStyle = 'rgba(27,20,36,0.85)'; x.fillRect(X - 17, Y + 5, 34, 6);
+      x.fillStyle = u.side === 'h' ? '#e04a3a' : '#f08a5a'; x.fillRect(X - 16, Y + 6, Math.max(1, 32 * u.hp / u.max), 4);
+      if (u.shield) { x.fillStyle = '#a9dcf6'; x.fillRect(X - 16, Y + 6, Math.min(32, u.shield * 2), 1.6); }
       if (u.side === 'e' && u.intent && !busy) {
         const M = CM.EMOVES[u.intent.mv];
-        x.fillStyle = 'rgba(27,20,36,0.7)'; x.fillRect(X + 1, Y - 6, 15, 9);
-        x.drawImage(miniIcon(INT_ICON[M.k] || 'sword'), X + 2, Y - 5);
-        if (u.intent.n) { x.font = '7px "Pixelify Sans", monospace'; x.fillStyle = '#fff'; x.fillText(u.intent.n + (M.k === 'atkall' ? '*' : ''), X + 10, Y + 1.5); }
+        x.fillStyle = 'rgba(27,20,36,0.8)'; x.beginPath(); x.roundRect ? x.roundRect(X - 18, Y - 72, 36, 17, 5) : x.rect(X - 18, Y - 72, 36, 17); x.fill();
+        x.drawImage(CM.icon(INT_ICON[M.k] || 'sword', 1), X - 16, Y - 70, 13, 13);
+        if (u.intent.n) { x.font = `800 11px ${getComputedStyle(document.body).fontFamily}`; x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.fillText(u.intent.n + (M.k === 'atkall' ? '×todos' : ''), X - 1, Y - 63); x.textBaseline = 'alphabetic'; }
       }
-      // estados
-      let sx = X; const stt = [];
+      let sx = X - 16; const stt = [];
       if (u.st.stun) stt.push('#c4a0ff'); if (u.st.bleed) stt.push('#ff6a6a'); if (u.st.burn) stt.push('#f2b544'); if (u.st.mark) stt.push('#e04a3a'); if (u.st.atkUp) stt.push('#8fd16a'); if (u.st.dodge) stt.push('#d0d4ea'); if (u.st.taunt) stt.push('#f5d55a');
-      stt.forEach(c => { x.fillStyle = '#2b2335'; x.fillRect(sx + 1, Y + 24, 3, 3); x.fillStyle = c; x.fillRect(sx + 2, Y + 25, 1, 1); sx += 3; });
+      stt.forEach(c => { x.fillStyle = '#2b2335'; x.beginPath(); x.arc(sx + 3, Y + 15, 3.4, 0, Math.PI * 2); x.fill(); x.fillStyle = c; x.beginPath(); x.arc(sx + 3, Y + 15, 2.2, 0, Math.PI * 2); x.fill(); sx += 8; });
     }
-    // objetivo pendiente
     if (pendingSkill && !busy) {
       const Sk = CM.SKILLS[pendingSkill];
       const ok = (Sk.tgt === 'enemy' && u.side === 'e' && u.hp > 0) || (Sk.tgt === 'ally' && u.side === 'h' && u.hp > 0) || (Sk.tgt === 'fallen' && u.side === 'h' && u.hp <= 0);
-      if (ok && f) { x.strokeStyle = '#f5d55a'; x.lineWidth = 1; x.strokeRect(X + 0.5, Y - 0.5, 15, 22); }
+      if (ok) { x.strokeStyle = `rgba(245,213,90,${0.6 + Math.sin(t / 150) * 0.4})`; x.lineWidth = 2.4; x.beginPath(); x.ellipse(X, Y + 1, 16, 5, 0, 0, Math.PI * 2); x.stroke(); }
     }
-    if (active === u && !busy) { x.fillStyle = '#f5d55a'; x.fillRect(X + 7, Y - 4 - f, 2, 2); x.fillRect(X + 6, Y - 5 - f, 4, 1); }
+    if (active === u && !busy) { const b2 = Math.sin(t / 200) * 2; x.fillStyle = '#f5d55a'; x.beginPath(); x.moveTo(X - 6, Y - 62 + b2); x.lineTo(X + 6, Y - 62 + b2); x.lineTo(X, Y - 55 + b2); x.closePath(); x.fill(); }
   });
-  // etiqueta de acción
-  if (anim.label) { const p = pos[anim.label.uid]; if (p) { x.font = '6px "Pixelify Sans", monospace'; const w = x.measureText(anim.label.text).width + 6; const lx = Math.max(1, Math.min(VW - w - 1, p.x + 8 - w / 2)); x.fillStyle = 'rgba(27,20,36,0.85)'; x.fillRect(lx, p.y - 13, w, 9); x.fillStyle = '#fff8ea'; x.fillText(anim.label.text, lx + 3, p.y - 6.5); } }
-  // números flotantes
-  anim.floats = anim.floats.filter(fl => { fl.t += 16; const a = 1 - fl.t / 900; if (a <= 0) return false; fl.y = Math.max(12 + fl.t / 60, fl.y); x.globalAlpha = a; x.font = 'bold 8px "Pixelify Sans", monospace'; x.textAlign = 'center'; x.fillStyle = '#2b2335'; x.fillText(fl.s, fl.x + 0.6, fl.y - fl.t / 60 + 0.6); x.fillStyle = fl.c; x.fillText(fl.s, fl.x, fl.y - fl.t / 60); x.textAlign = 'left'; x.globalAlpha = 1; return true; });
+  if (anim.label) { const p = pos[anim.label.uid]; if (p) { x.font = `800 12px ${getComputedStyle(document.body).fontFamily}`; const w = x.measureText(anim.label.text).width + 14; const lx = Math.max(2, Math.min(VW - w - 2, p.x - w / 2)); x.fillStyle = 'rgba(27,20,36,0.88)'; x.beginPath(); x.roundRect ? x.roundRect(lx, p.y - 96, w, 20, 6) : x.rect(lx, p.y - 96, w, 20); x.fill(); x.fillStyle = '#fff8ea'; x.textBaseline = 'middle'; x.fillText(anim.label.text, lx + 7, p.y - 86); x.textBaseline = 'alphabetic'; } }
+  anim.floats = anim.floats.filter(fl => { fl.t += 16; const a = 1 - fl.t / 900; if (a <= 0) return false; x.globalAlpha = a; x.font = `900 16px ${getComputedStyle(document.body).fontFamily}`; x.textAlign = 'center'; x.lineWidth = 4; x.strokeStyle = '#2b2335'; const yy = Math.max(16, fl.y - fl.t / 25); x.strokeText(fl.s, fl.x, yy); x.fillStyle = fl.c; x.fillText(fl.s, fl.x, yy); x.textAlign = 'left'; x.globalAlpha = 1; return true; });
   raf = requestAnimationFrame(drawLoop);
 }
 function finish(fled) {

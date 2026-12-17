@@ -1,79 +1,65 @@
-/* COMARCA — dibujo del mapa con vida: día y noche, humo, pájaros, nubes, partículas y efectos */
+/* COMARCA — mapa isométrico con vida: día y noche, humo, pájaros, nubes, partículas y efectos */
 'use strict';
 (function () {
-const CM = window.CM;
-const R = CM.R = { cv: null, x: null, cam: { x: 0, y: 0, z: 4 }, dpr: 1, frame: 0, sway: 0, fx: [], sel: -1, hover: -1, preview: null, parts: [], birds: [], clouds: [], time: 0, night: 0, pulse: 0 };
-const TS = 16, A = 0.5; // A: unidades de mundo por píxel de arte
+const CM = window.CM, A = CM.Art;
+const R = CM.R = { cv: null, x: null, cam: { x: 0, y: 0, z: 0.8 }, dpr: 1, frame: 0, sway: 0, fx: [], sel: -1, preview: null, parts: [], birds: [], clouds: [], time: 0, night: 0, pulse: 0 };
+const TW = A.TW, TH = A.TH, LH = A.LH;
+R.ZMIN = 0.32; R.ZMAX = 2.6;
 
 R.init = function (cv) { R.cv = cv; R.x = cv.getContext('2d'); R.resize(); window.addEventListener('resize', R.resize); };
-R.resize = function () {
-  const r = R.cv.getBoundingClientRect();
-  R.dpr = Math.min(window.devicePixelRatio || 1, 3);
-  R.cv.width = Math.round(r.width * R.dpr); R.cv.height = Math.round(r.height * R.dpr);
-  R.w = r.width; R.h = r.height;
-};
-R.center = function (st, i) { const [x, y] = CM.xy(st, i); R.cam.x = (x + 0.5) * TS; R.cam.y = (y + 0.5) * TS; };
-R.fitZoom = function () { const z = Math.min(R.w, R.h) / (TS * 6.2); R.cam.z = Math.max(2, Math.min(6, Math.round(z * 2) / 2)); };
+R.resize = function () { const r = R.cv.getBoundingClientRect(); R.dpr = Math.min(window.devicePixelRatio || 1, 3); R.cv.width = Math.round(r.width * R.dpr); R.cv.height = Math.round(r.height * R.dpr); R.w = r.width; R.h = r.height; };
+/* centro de la casilla (base, sin elevación) */
+R.tileXY = (st, i) => { const [tx, ty] = CM.xy(st, i); return [(tx - ty) * TW / 2, (tx + ty) * TH / 2]; };
+R.topY = (st, i) => { const [x, y] = R.tileXY(st, i); return [x, A.groundTop(x, y, st.tiles[i])]; };
+R.center = function (st, i) { const [x, y] = R.tileXY(st, i); R.cam.x = x; R.cam.y = y; };
+R.fitZoom = function () { R.cam.z = Math.max(0.55, Math.min(1.5, R.w / (TW * 4.4))); };
 R.toWorld = (sx, sy) => [(sx - R.w / 2) / R.cam.z + R.cam.x, (sy - R.h / 2) / R.cam.z + R.cam.y];
-R.pick = function (st, sx, sy) { const [wx, wy] = R.toWorld(sx, sy); const x = Math.floor(wx / TS), y = Math.floor(wy / TS); if (x < 0 || y < 0 || x >= st.W || y >= st.H) return -1; return y * st.W + x; };
-R.clamp = function (st) {
-  const pad = TS * 2;
-  R.cam.x = Math.max(-pad + R.w / 2 / R.cam.z * 0.2, Math.min(st.W * TS + pad - R.w / 2 / R.cam.z * 0.2, R.cam.x));
-  R.cam.y = Math.max(-pad, Math.min(st.H * TS + pad, R.cam.y));
+R.pick = function (st, sx, sy) {
+  const [wx, wy] = R.toWorld(sx, sy);
+  for (const off of [LH, -2]) {
+    const a = wx / (TW / 2), b = (wy + off) / (TH / 2);
+    const tx = Math.floor((a + b) / 2 + 0.5), ty = Math.floor((b - a) / 2 + 0.5);
+    if (tx < 0 || ty < 0 || tx >= st.W || ty >= st.H) continue;
+    const i = ty * st.W + tx, T = st.tiles[i];
+    if (off === LH ? (T.t !== 'water' || !T.ex) : (T.t === 'water' && T.ex)) return i;
+  }
+  const a = wx / (TW / 2), b = (wy + LH) / (TH / 2);
+  const tx = Math.floor((a + b) / 2 + 0.5), ty = Math.floor((b - a) / 2 + 0.5);
+  if (tx < 0 || ty < 0 || tx >= st.W || ty >= st.H) return -1;
+  return ty * st.W + tx;
 };
-R.float = function (st, i, text, color, icon) { const [x, y] = CM.xy(st, i); R.fx.push({ x: (x + 0.5) * TS, y: y * TS + 4, text, color, icon, t: 0 }); };
+R.clamp = function (st) {
+  R.cam.x = Math.max(-st.H * TW / 2, Math.min(st.W * TW / 2, R.cam.x));
+  R.cam.y = Math.max(-TH, Math.min((st.W + st.H) * TH / 2, R.cam.y));
+};
+R.float = function (st, i, text, color, icon) { const [x, y] = R.topY(st, i); R.fx.push({ x, y: y - 22, text, color, icon, t: 0 }); };
 
 /* ---------- efectos y partículas ---------- */
 const rand = (a, b) => a + Math.random() * (b - a);
-function puff(x, y, n, col, opts = {}) {
-  for (let k = 0; k < n; k++) R.parts.push({ k: 'puff', x: x + rand(-5, 5), y: y + rand(-2, 3), vx: rand(-0.012, 0.012), vy: rand(-0.02, -0.004), r: rand(1.2, 2.6), life: rand(600, 1100), t: 0, col, grow: opts.grow ?? 0.002 });
-}
-function sparkle(x, y, n, col) { for (let k = 0; k < n; k++) R.parts.push({ k: 'spark', x: x + rand(-7, 7), y: y + rand(-10, 4), vx: 0, vy: rand(-0.012, -0.004), life: rand(500, 900), t: 0, col: col || '#fff2a8' }); }
+function puff(x, y, n, col, opts = {}) { for (let k = 0; k < n; k++) R.parts.push({ k: 'puff', x: x + rand(-18, 18), y: y + rand(-6, 8), vx: rand(-0.02, 0.02), vy: rand(-0.04, -0.01), r: rand(3, 6), life: rand(600, 1100), t: 0, col, grow: opts.grow ?? 0.006 }); }
+function sparkle(x, y, n, col) { for (let k = 0; k < n; k++) R.parts.push({ k: 'spark', x: x + rand(-20, 20), y: y + rand(-30, 4), vx: 0, vy: rand(-0.03, -0.01), life: rand(500, 900), t: 0, col: col || '#fff2a8' }); }
 R.effect = function (st, kind, i) {
   if (i === undefined || i < 0) return;
-  const [tx, ty] = CM.xy(st, i), cx = (tx + 0.5) * TS, cy = (ty + 0.8) * TS;
-  if (kind === 'build') { puff(cx, cy, 10, 'rgba(214,190,150,0.85)'); }
-  else if (kind === 'done') { puff(cx, cy, 8, 'rgba(240,230,210,0.85)'); sparkle(cx, cy - 6, 14); }
-  else if (kind === 'demolish') { puff(cx, cy, 16, 'rgba(160,140,120,0.9)'); }
-  else if (kind === 'reveal') { for (let k = 0; k < 14; k++) R.parts.push({ k: 'puff', x: cx + rand(-8, 8), y: cy - 4 + rand(-8, 6), vx: rand(-0.03, 0.03), vy: rand(-0.02, 0.01), r: rand(2.5, 4.5), life: rand(500, 900), t: 0, col: 'rgba(200,206,232,0.9)', grow: 0.004 }); sparkle(cx, cy - 4, 6, '#ffffff'); }
-  else if (kind === 'attack') { puff(cx, cy, 6, 'rgba(90,70,80,0.8)'); }
-  else if (kind === 'coin') { sparkle(cx, cy - 4, 8, '#f5d55a'); }
-  else if (kind === 'upgrade') { sparkle(cx, cy - 8, 18, '#fff2a8'); puff(cx, cy, 6, 'rgba(240,230,210,0.8)'); }
+  const [cx, cy] = R.topY(st, i);
+  if (kind === 'build') puff(cx, cy + 4, 12, 'rgba(214,190,150,0.85)');
+  else if (kind === 'done') { puff(cx, cy + 4, 8, 'rgba(240,230,210,0.85)'); sparkle(cx, cy - 10, 16); }
+  else if (kind === 'demolish') puff(cx, cy, 18, 'rgba(160,140,120,0.9)');
+  else if (kind === 'reveal') { for (let k = 0; k < 16; k++) R.parts.push({ k: 'puff', x: cx + rand(-30, 30), y: cy + rand(-14, 10), vx: rand(-0.06, 0.06), vy: rand(-0.04, 0.01), r: rand(6, 11), life: rand(500, 900), t: 0, col: 'rgba(214,220,240,0.9)', grow: 0.01 }); sparkle(cx, cy - 6, 8, '#ffffff'); }
+  else if (kind === 'attack') puff(cx, cy, 8, 'rgba(90,70,80,0.8)');
+  else if (kind === 'coin') sparkle(cx, cy - 8, 10, '#f5d55a');
+  else if (kind === 'upgrade') { sparkle(cx, cy - 16, 22, '#fff2a8'); puff(cx, cy + 4, 6, 'rgba(240,230,210,0.8)'); }
 };
 R.dayPulse = function () { R.pulse = 1; };
-
-/* ---------- niebla a 32 px ---------- */
-function cloud(D, frame, v, near, below) {
-  const base = near ? '#a6abcc' : '#7d82a6', mid = near ? '#b8bdda' : '#8c91b4', hi = near ? '#d6daee' : '#a3a8c8', lo = near ? '#9397ba' : '#6b7095';
-  D.rect(0, 0, 32, 32, base);
-  D.dither(0, 0, 32, 32, 'rgba(255,255,255,0.05)', v % 2);
-  const puffs = [[5 + frame, 6, 6], [20 - frame, 12, 7], [8, 22, 6], [24 + frame, 26, 5]];
-  puffs.forEach(([X, Y, r], n) => { const dx = (v >> n) & 1 ? 2 : 0; D.ell(X + dx, Y + 1, r + 1, Math.ceil(r * 0.6), lo); D.ell(X + dx, Y, r, Math.ceil(r * 0.55), mid); D.ell(X + dx - 1, Y - 1, Math.max(1, r - 2), Math.ceil(r * 0.35), hi); });
-  if (below) for (let xx = 0; xx < 32; xx++) { const b = 2 + Math.round(Math.sin((xx + v * 3 + frame) * 0.6) * 1.5); D.rect(xx, 32, 1, b, base); D.rect(xx, 32 + b, 1, 1, 'rgba(27,20,36,0.22)'); }
-}
-const cloudCache = {};
-function cloudSprite(frame, v, near, below) { const k = frame + ':' + (v % 8) + ':' + (near ? 1 : 0) + (below ? 1 : 0); if (!cloudCache[k]) cloudCache[k] = CM.mk(32, 38, D => cloud(D, frame, v % 8, near, below)); return cloudCache[k]; }
-
-const WALKERS = { house: 1, market: 2, tavern: 2, farm: 1, chapel: 1, bakery: 1, camp: 1, wood: 1, smithy: 1, barracks: 2, library: 1, sawmill: 1, stable: 1, dock: 1 };
-function drawWalker(x, X, Y, i, T, k) {
-  const t = R.time / 1000;
-  const sp = 0.35 + ((i + k) % 3) * 0.1, ph = ((i + k * 5) * 1.7) % 10;
-  const u = ((t * sp + ph) % 2); const pos = u < 1 ? u : 2 - u;
-  const wx = X + 1 + pos * 11, wy = Y + (T.b.id === 'farm' ? 9 + k * 4 : 16 + k * 0.5);
-  const img = CM.villager(i + k * 3, Math.floor(t * 5 + i) % 2);
-  x.save(); if (u >= 1) { x.translate(wx + 3, 0); x.scale(-1, 1); x.translate(-(wx + 3), 0); }
-  x.drawImage(img, wx, wy - 5.5, 3, 5.5); x.restore();
-}
-
-/* hora del día: 0..1 dentro del día. Noche al final y al comienzo */
 function darkness(st) {
-  if (st.timeMode === 'real') {
-    const t = R.dayP || 0;
-    if (t > 0.74) return Math.min(1, (t - 0.74) / 0.12);
-    if (t < 0.1) return Math.max(0, 1 - t / 0.1);
-    return 0;
-  }
+  if (st.timeMode === 'real') { const t = R.dayP || 0; if (t > 0.74) return Math.min(1, (t - 0.74) / 0.12); if (t < 0.1) return Math.max(0, 1 - t / 0.1); return 0; }
   return Math.max(0, Math.sin(Math.min(1, R.pulse) * Math.PI)) * 0.9;
+}
+const WALKERS = { house: 1, market: 2, tavern: 2, farm: 1, chapel: 1, bakery: 1, camp: 1, wood: 1, smithy: 1, barracks: 2, library: 1, sawmill: 1, stable: 1 };
+function drawWalker(x, X, Y, i, id, k) {
+  const t = R.time / 1000, sp = 0.18 + ((i + k) % 3) * 0.05, ph = ((i + k * 5) * 1.7) % 10;
+  const u = ((t * sp + ph) % 2), pos = u < 1 ? u : 2 - u;
+  const px = X - 26 + pos * 22 + k * 22, py = Y + 9 + pos * 11 - k * 11;
+  A.person(x, px, py, i + k * 3, R.time, 1);
 }
 
 R.draw = function (st, dt) {
@@ -81,165 +67,144 @@ R.draw = function (st, dt) {
   if (R.pulse > 0) R.pulse = Math.max(0, R.pulse - dt / 1400);
   const x = R.x, z = R.cam.z, dpr = R.dpr;
   x.setTransform(1, 0, 0, 1, 0, 0);
-  x.fillStyle = '#2a64a8'; x.fillRect(0, 0, R.cv.width, R.cv.height);
-  x.imageSmoothingEnabled = false;
+  const bg = x.createLinearGradient(0, 0, 0, R.cv.height); bg.addColorStop(0, '#3a96cc'); bg.addColorStop(1, '#2f84bc');
+  x.fillStyle = bg; x.fillRect(0, 0, R.cv.width, R.cv.height);
+  x.imageSmoothingEnabled = true;
   const s = z * dpr;
-  const ox = Math.round((R.w / 2 - R.cam.x * z) * dpr), oy = Math.round((R.h / 2 - R.cam.y * z) * dpr);
-  x.setTransform(s, 0, 0, s, ox, oy);
-  const se = CM.season(st), winter = se === 3;
+  x.setTransform(s, 0, 0, s, (R.w / 2 - R.cam.x * z) * dpr, (R.h / 2 - R.cam.y * z) * dpr);
+  const se = CM.season(st), winter = se === 3, t = R.time;
   const [wx0, wy0] = R.toWorld(0, 0), [wx1, wy1] = R.toWorld(R.w, R.h);
-  const tx0 = Math.floor(wx0 / TS) - 1, ty0 = Math.floor(wy0 / TS) - 1, tx1 = Math.ceil(wx1 / TS) + 1, ty1 = Math.ceil(wy1 / TS) + 2;
-  // mar alrededor del mapa
-  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
-    if (tx >= 0 && ty >= 0 && tx < st.W && ty < st.H) continue;
-    CM.blit(x, CM.tileSprite('water', (tx * 7 + ty * 13) & 63, false, R.frame), tx * TS, ty * TS);
-  }
-  // capa 1: suelo
-  for (let ty = Math.max(0, ty0); ty <= Math.min(st.H - 1, ty1); ty++) for (let tx = Math.max(0, tx0); tx <= Math.min(st.W - 1, tx1); tx++) {
-    const i = ty * st.W + tx, T = st.tiles[i];
-    if (!T.ex) continue;
-    CM.blit(x, CM.groundTile(st, i, R.frame, winter), tx * TS, ty * TS);
-  }
-  // capa 2: objetos y niebla fila por fila
+  const inView = (cx, cy) => cx > wx0 - TW && cx < wx1 + TW && cy > wy0 - TH && cy < wy1 + TH * 2.2;
+  const dark = darkness(st), lit = dark > 0.25;
+  // olas del mar abierto
+  x.strokeStyle = 'rgba(255,255,255,0.16)'; x.lineWidth = 1.6; x.lineCap = 'round';
+  for (let k = 0; k < 40; k++) { const px = wx0 + ((k * 137.5 + t * 0.006) % (wx1 - wx0 + 200)) - 100, py = wy0 + ((k * 97.3) % (wy1 - wy0 + 100)); x.globalAlpha = 0.5 + 0.5 * Math.sin(t / 900 + k); x.beginPath(); x.moveTo(px, py); x.lineTo(px + 10, py); x.stroke(); }
+  x.globalAlpha = 1;
   const lights = [], smokes = [];
-  for (let ty = Math.max(0, ty0); ty <= Math.min(st.H - 1, ty1); ty++) for (let tx = Math.max(0, tx0); tx <= Math.min(st.W - 1, tx1); tx++) {
-    const i = ty * st.W + tx, T = st.tiles[i];
-    const X = tx * TS, Y = ty * TS;
-    if (!T.ex) {
-      const below = ty + 1 < st.H && st.tiles[i + st.W].ex;
-      const near = CM.nb(st, i, false).some(j => st.tiles[j].ex);
-      CM.blit(x, cloudSprite(R.frame, T.v, near, below), X, Y);
-      const ex = st.explore.find(e => e.i === i);
-      if (ex) {
-        x.drawImage(CM.icon('explore', 1), X + 4, Y + 2, 8, 8);
-        const tot = CM.exploreDays(st), left = Math.max(0, ex.done - st.day);
-        x.fillStyle = '#2b2335'; x.fillRect(X + 2, Y + 12, 12, 2);
-        x.fillStyle = '#8fd16a'; x.fillRect(X + 2.5, Y + 12.5, Math.max(1, Math.min(11, 11 * (1 - left / tot) + 11 / tot * (R.dayP || 0))), 1);
+  const sway = Math.sin(t / 900) > 0 ? 1 : 0;
+  const W = st.W, Hh = st.H;
+  for (let sum = 0; sum <= W + Hh - 2; sum++) {
+    for (let tx = Math.max(0, sum - Hh + 1); tx <= Math.min(W - 1, sum); tx++) {
+      const ty = sum - tx, i = ty * W + tx, T = st.tiles[i];
+      const cx = (tx - ty) * TW / 2, cy = (tx + ty) * TH / 2;
+      if (!inView(cx, cy)) continue;
+      if (!T.ex) {
+        const near = CM.nb(st, i, false).some(j => st.tiles[j].ex);
+        A.fog(x, cx, cy, T.v, near, t);
+        const ex = st.explore.find(e => e.i === i);
+        if (ex) {
+          const iy = cy - LH - 14;
+          x.drawImage(CM.icon('explore', 1), cx - 9, iy - 9, 18, 18);
+          const tot = CM.exploreDays(st), left = Math.max(0, ex.done - st.day), p = Math.min(1, 1 - left / tot + (R.dayP || 0) / tot);
+          x.fillStyle = '#2b2335'; x.fillRect(cx - 14, iy + 11, 28, 5); x.fillStyle = '#8fd16a'; x.fillRect(cx - 13, iy + 12, 26 * p, 3);
+        }
+        continue;
       }
-      continue;
-    }
-    if (T.t === 'mountain') CM.blit(x, CM.mountainSprite(winter, T.v), X, Y - 8);
-    if (T.t === 'forest' && !T.b) CM.blit(x, CM.forestSprite(T.v, winter, T.v % 5 === 0 || ty < st.H * 0.3, se, R.sway), X, Y - 8);
-    if (T.b) {
-      if (T.b.left > 0) {
-        CM.blit(x, CM.scaffold(), X, Y - 8);
-        const B = CM.BUILD[T.b.id], p = 1 - T.b.left / (T.b.days || B.days);
-        x.fillStyle = '#2b2335'; x.fillRect(X + 2, Y + 14, 12, 2);
-        x.fillStyle = '#f5d55a'; x.fillRect(X + 2.5, Y + 14.5, Math.max(1, 11 * p), 1);
-        if (Math.random() < dt / 900) puff(X + 8 + rand(-4, 4), Y + 13, 1, 'rgba(214,190,150,0.7)');
-      } else {
-        const lvl = T.b.lvl || 1, id = T.b.id;
-        CM.blit(x, CM.buildSprite(id, R.frame, { se, lvl, crop: id === 'farm' ? CM.farmLook(st, T) : '' }), X, Y - 8);
-        const dmg = T.b.dmg && T.b.dmg >= st.day;
-        if (dmg) { x.fillStyle = 'rgba(40,20,30,0.35)'; x.fillRect(X, Y - 4, TS, TS + 4); x.drawImage(CM.icon('storm', 1), X + 4, Y - 3, 8, 8); if (Math.random() < dt / 500) puff(X + 8, Y + 2, 1, 'rgba(70,60,70,0.7)'); }
-        else {
-          const w = WALKERS[id] || 0;
-          for (let k = 0; k < w; k++) drawWalker(x, X, Y, i, T, k);
-          const key = id === 'house' ? 'house' + lvl : id;
-          (CM.SMOKE[key] || []).forEach(([ax, ay]) => smokes.push([X + ax * A, Y - 8 + ay * A]));
-          (CM.LIGHTS[key] || []).forEach(([ax, ay]) => lights.push([X + ax * A, Y - 8 + ay * A, id]));
+      const nb = T.t === 'water' ? { n: land(st, tx, ty - 1), e: land(st, tx + 1, ty), s: land(st, tx, ty + 1), w: land(st, tx - 1, ty) } : null;
+      A.ground(x, cx, cy, T, st, se, t, nb);
+      const ty0 = A.groundTop(cx, cy, T);
+      if (R.sel === i || (R.sel >= 0 && st.tiles[R.sel].ex && CM.nb(st, R.sel).includes(i))) A.prim.diamond(x, cx, ty0, TW / 2 - 2, TH / 2 - 1, R.sel === i ? 'rgba(255,248,220,0.28)' : 'rgba(255,255,255,0.12)');
+      const o = { se, t, lit: lit ? 1 : 0 };
+      if (T.t === 'mountain') A.mountain(x, cx, ty0, T.v, se);
+      if (T.t === 'forest' && !T.b) A.forest(x, cx, ty0, T.v, se, T.v % 5 === 0 || ty + tx < (W + Hh) * 0.3, sway);
+      if (T.b) {
+        if (T.b.left > 0) {
+          A.building(x, cx, ty0, 'scaffold', o);
+          const B = CM.BUILD[T.b.id], p = 1 - T.b.left / (T.b.days || B.days);
+          x.fillStyle = '#2b2335'; x.fillRect(cx - 16, ty0 + 12, 32, 5); x.fillStyle = '#f5d55a'; x.fillRect(cx - 15, ty0 + 13, 30 * p, 3);
+          if (Math.random() < dt / 700) puff(cx + rand(-10, 10), ty0 + 6, 1, 'rgba(214,190,150,0.7)');
+        } else {
+          const lvl = T.b.lvl || 1, id = T.b.id;
+          o.lvl = lvl; o.crop = id === 'farm' ? CM.farmLook(st, T) : '';
+          A.building(x, cx, ty0, id, o);
+          const dmg = T.b.dmg && T.b.dmg >= st.day;
+          if (dmg) { A.prim.diamond(x, cx, ty0, TW / 2, TH / 2, 'rgba(40,20,30,0.3)'); x.drawImage(CM.icon('storm', 1), cx - 10, ty0 - 34, 20, 20); if (Math.random() < dt / 400) puff(cx, ty0 - 6, 1, 'rgba(70,60,70,0.7)'); }
+          else {
+            for (let k = 0; k < (WALKERS[id] || 0); k++) drawWalker(x, cx, ty0, i, id, k);
+            const key = id === 'house' ? 'house' + lvl : id;
+            (CM.ISO_SMOKE[key] || []).forEach(([dx, dy]) => smokes.push([cx + dx, ty0 + dy]));
+            (CM.ISO_LIGHTS[key] || []).forEach(([dx, dy]) => lights.push([cx + dx, ty0 + dy, id]));
+          }
         }
       }
+      if (T.f && T.f !== 'stump' && !(T.b && T.b.id === 'stable')) {
+        if (!T.b || T.f === 'wolves' || T.f === 'bandits') A.feature(x, cx, ty0, T.f, o);
+        if (T.f === 'bandits') lights.push([cx + 12, ty0 + 4, 'camp']);
+        if (T.f === 'village') lights.push([cx + 2, ty0 + 8, 'camp']);
+      } else if (T.f === 'stump' && !T.b) A.feature(x, cx, ty0, 'stump', o);
+      if (R.sel === i) {
+        const pulse = 2 + Math.sin(t / 220) * 1.5;
+        x.setLineDash([10, 6]); x.lineDashOffset = -t / 60;
+        A.prim.diamond(x, cx, ty0, TW / 2 - pulse, TH / 2 - pulse / 2, null, '#fff8dc', 2.2);
+        x.setLineDash([]);
+        if (R.preview) { x.globalAlpha = 0.78; A.building(x, cx, ty0, R.preview, { se, t, lit: 0, lvl: 1, crop: 'wheat' }); x.globalAlpha = 1; }
+      }
     }
-    if (T.f && T.f !== 'stump' && !(T.b && T.b.id === 'stable')) {
-      if (!T.b || T.f === 'wolves' || T.f === 'bandits') CM.blit(x, CM.featSprite(T.f, R.frame), X, Y - 8);
-      if (T.f === 'bandits') lights.push([X + 12, Y + 12.5, 'camp']);
-      if (T.f === 'village') lights.push([X + 13, Y + 3, 'camp']);
-    } else if (T.f === 'stump' && !T.b) CM.blit(x, CM.featSprite('stump', 0), X, Y - 8);
   }
-  // humo de chimeneas
-  smokes.forEach(([sx, sy]) => { if (Math.random() < dt / 380) R.parts.push({ k: 'smoke', x: sx + rand(-0.5, 0.5), y: sy, vx: rand(0.002, 0.008), vy: rand(-0.012, -0.007), r: rand(0.5, 0.8), life: rand(1500, 2200), t: 0, col: 'rgba(236,236,244,0.7)', grow: 0.0007 }); });
-  // selección
-  if (R.sel >= 0) {
-    const [sx, sy] = CM.xy(st, R.sel), X = sx * TS, Y = sy * TS;
-    if (st.tiles[R.sel].ex) { x.fillStyle = 'rgba(255,255,255,0.12)'; CM.nb(st, R.sel).forEach(j => { const [a, b] = CM.xy(st, j); x.fillRect(a * TS, b * TS, TS, TS); }); }
-    const p = R.frame ? 0 : 0.5;
-    const c = (a, b, w, h) => { x.fillStyle = '#2b2335'; x.fillRect(X + a + 0.5, Y + b + 0.5, w, h); x.fillStyle = '#fffbe8'; x.fillRect(X + a, Y + b, w, h); };
-    c(-p, -p, 4, 1); c(-p, -p, 1, 4); c(12 + p, -p, 4, 1); c(15 + p, -p, 1, 4);
-    c(-p, 15 + p, 4, 1); c(-p, 12 + p, 1, 4); c(12 + p, 15 + p, 4, 1); c(15 + p, 12 + p, 1, 4);
-    if (R.preview) { x.globalAlpha = 0.8; CM.blit(x, CM.buildSprite(R.preview, 0, { se }), X, Y - 8); x.globalAlpha = 1; }
-  }
-  // partículas en el mundo
+  smokes.forEach(([sx, sy]) => { if (Math.random() < dt / 320) R.parts.push({ k: 'smoke', x: sx + rand(-1, 1), y: sy, vx: rand(0.004, 0.012), vy: rand(-0.025, -0.016), r: rand(1.6, 2.4), life: rand(1600, 2400), t: 0, col: 'rgba(236,236,244,0.75)', grow: 0.0028 }); });
   R.parts = R.parts.filter(p => {
     p.t += dt; if (p.t >= p.life) return false;
     p.x += p.vx * dt; p.y += p.vy * dt;
     const a = 1 - p.t / p.life;
-    if (p.k === 'spark') { x.fillStyle = p.col; x.globalAlpha = a; const sz = (Math.floor(p.t / 120) % 2) ? 1 : 0.5; x.fillRect(p.x, p.y, sz, sz); x.globalAlpha = 1; return true; }
-    const r = Math.max(0.5, Math.round((p.r + p.t * (p.grow || 0)) * 2) / 2);
-    const px = Math.round(p.x * 2) / 2, py = Math.round(p.y * 2) / 2;
-    x.globalAlpha = a * (p.k === 'smoke' ? 0.7 : 0.9); x.fillStyle = p.col;
-    x.fillRect(px - r, py - r * 0.5, r * 2, r); x.fillRect(px - r * 0.5, py - r, r, r * 2);
-    x.globalAlpha = 1;
-    return true;
+    x.globalAlpha = a * (p.k === 'smoke' ? 0.7 : 0.9);
+    if (p.k === 'spark') { x.fillStyle = p.col; const sz = (Math.floor(p.t / 120) % 2) ? 2.6 : 1.4; x.fillRect(p.x - sz / 2, p.y - sz / 2, sz, sz); }
+    else { x.fillStyle = p.col; x.beginPath(); x.arc(p.x, p.y, p.r + p.t * (p.grow || 0), 0, Math.PI * 2); x.fill(); }
+    x.globalAlpha = 1; return true;
   });
   if (R.parts.length > 400) R.parts.splice(0, R.parts.length - 400);
-  // sombras de nubes que pasan
-  if (!R.clouds.length) for (let k = 0; k < 4; k++) R.clouds.push({ x: rand(0, st.W * TS), y: rand(0, st.H * TS), r: rand(28, 48), v: rand(0.002, 0.004) });
+  if (!R.clouds.length) for (let k = 0; k < 4; k++) R.clouds.push({ x: rand(-st.H * TW / 2, st.W * TW / 2), y: rand(0, (st.W + st.H) * TH / 2), r: rand(90, 150), v: rand(0.006, 0.012) });
   R.clouds.forEach(cl => {
-    cl.x += cl.v * dt; if (cl.x - cl.r > st.W * TS + 40) { cl.x = -cl.r - 20; cl.y = rand(0, st.H * TS); }
-    const g = x.createRadialGradient(cl.x, cl.y, 2, cl.x, cl.y, cl.r);
-    g.addColorStop(0, 'rgba(27,20,50,0.13)'); g.addColorStop(1, 'rgba(27,20,50,0)');
-    x.fillStyle = g; x.fillRect(cl.x - cl.r, cl.y - cl.r * 0.6, cl.r * 2, cl.r * 1.2);
+    cl.x += cl.v * dt; if (cl.x - cl.r > st.W * TW / 2 + 100) { cl.x = -st.H * TW / 2 - cl.r; cl.y = rand(0, (st.W + st.H) * TH / 2); }
+    const g = x.createRadialGradient(cl.x, cl.y, 4, cl.x, cl.y, cl.r); g.addColorStop(0, 'rgba(27,20,50,0.12)'); g.addColorStop(1, 'rgba(27,20,50,0)');
+    x.fillStyle = g; x.fillRect(cl.x - cl.r, cl.y - cl.r * 0.55, cl.r * 2, cl.r * 1.1);
   });
-  // pájaros
-  const dark = darkness(st);
-  if (!winter && dark < 0.3 && st.weather !== 'storm' && Math.random() < dt / 9000 && R.birds.length < 6) {
-    const dir = Math.random() < 0.5 ? 1 : -1, by = rand(wy0 + 10, wy1 - 30), bx = dir > 0 ? wx0 - 10 : wx1 + 10;
-    for (let k = 0; k < 3; k++) R.birds.push({ x: bx - dir * k * 6, y: by + (k % 2) * 4 + k, dir, ph: Math.random() * 10 });
+  if (!winter && dark < 0.3 && st.weather !== 'storm' && Math.random() < dt / 8000 && R.birds.length < 6) {
+    const dir = Math.random() < 0.5 ? 1 : -1, by = rand(wy0 + 40, wy1 - 80), bx = dir > 0 ? wx0 - 30 : wx1 + 30;
+    for (let k = 0; k < 3; k++) R.birds.push({ x: bx - dir * k * 16, y: by + (k % 2) * 10 + k * 3, dir, ph: Math.random() * 10 });
   }
   R.birds = R.birds.filter(b => {
-    b.x += b.dir * dt * 0.025; b.y += Math.sin((R.time / 300) + b.ph) * 0.02;
-    const f = Math.floor(R.time / 180 + b.ph) % 2;
-    x.fillStyle = 'rgba(27,20,36,0.15)'; x.fillRect(b.x + 6, b.y + 14, 3, 1);
-    x.drawImage(CM.bird(f), b.x, b.y, 3.5, 2);
-    return b.x > wx0 - 30 && b.x < wx1 + 30;
+    b.x += b.dir * dt * 0.07; b.y += Math.sin(t / 300 + b.ph) * 0.05;
+    x.fillStyle = 'rgba(27,20,36,0.12)'; x.beginPath(); x.ellipse(b.x + 14, b.y + 46, 4, 1.5, 0, 0, Math.PI * 2); x.fill();
+    A.bird(x, b.x, b.y, Math.floor(t / 160 + b.ph) % 2, 1.6);
+    return b.x > wx0 - 80 && b.x < wx1 + 80;
   });
-  // partículas de estación (en pantalla)
   x.setTransform(1, 0, 0, 1, 0, 0);
   seasonParticles(x, st, se, dark, dt);
-  // noche y luces
   R.night = dark;
+  const wT = () => x.setTransform(s, 0, 0, s, (R.w / 2 - R.cam.x * z) * dpr, (R.h / 2 - R.cam.y * z) * dpr);
   if (dark > 0.01) {
-    x.fillStyle = `rgba(16,20,58,${0.58 * dark})`; x.fillRect(0, 0, R.cv.width, R.cv.height);
-    x.setTransform(s, 0, 0, s, ox, oy);
-    x.globalCompositeOperation = 'lighter';
+    x.fillStyle = `rgba(16,20,58,${0.56 * dark})`; x.fillRect(0, 0, R.cv.width, R.cv.height);
+    wT(); x.globalCompositeOperation = 'lighter';
     lights.forEach(([lx, ly, id]) => {
-      const big = id === 'lighthouse' ? 22 : id === 'camp' ? 10 : 7;
-      const flick = 0.85 + Math.sin(R.time / 120 + lx) * 0.08;
-      const g = x.createRadialGradient(lx, ly, 0.5, lx, ly, big);
-      g.addColorStop(0, `rgba(255,200,110,${0.55 * dark * flick})`); g.addColorStop(1, 'rgba(255,170,80,0)');
+      const big = id === 'lighthouse' ? 70 : id === 'camp' ? 30 : 22, flick = 0.85 + Math.sin(t / 120 + lx) * 0.08;
+      const g = x.createRadialGradient(lx, ly, 1, lx, ly, big); g.addColorStop(0, `rgba(255,200,110,${0.55 * dark * flick})`); g.addColorStop(1, 'rgba(255,170,80,0)');
       x.fillStyle = g; x.fillRect(lx - big, ly - big, big * 2, big * 2);
-      x.fillStyle = `rgba(255,230,150,${0.8 * dark})`; x.fillRect(lx - 0.8, ly - 0.8, 1.6, 1.6);
+      if (id === 'lighthouse') { const a = t / 1200; x.fillStyle = `rgba(255,236,160,${0.18 * dark})`; x.beginPath(); x.moveTo(lx, ly); x.lineTo(lx + Math.cos(a) * 260, ly + Math.sin(a) * 110 - 30); x.lineTo(lx + Math.cos(a + 0.18) * 260, ly + Math.sin(a + 0.18) * 110 + 30); x.closePath(); x.fill(); }
     });
-    x.globalCompositeOperation = 'source-over';
-    x.setTransform(1, 0, 0, 1, 0, 0);
-  } else if (st.timeMode === 'real' && R.dayP > 0.62 && R.dayP <= 0.74) {
-    x.fillStyle = `rgba(255,140,60,${(R.dayP - 0.62) / 0.12 * 0.1})`; x.fillRect(0, 0, R.cv.width, R.cv.height);
-  }
-  // clima
+    x.globalCompositeOperation = 'source-over'; x.setTransform(1, 0, 0, 1, 0, 0);
+  } else if (st.timeMode === 'real' && R.dayP > 0.62 && R.dayP <= 0.74) { x.fillStyle = `rgba(255,140,60,${(R.dayP - 0.62) / 0.12 * 0.1})`; x.fillRect(0, 0, R.cv.width, R.cv.height); }
   if (st.weather === 'rain' || st.weather === 'storm') { x.fillStyle = st.weather === 'storm' ? 'rgba(30,30,70,0.22)' : 'rgba(40,60,110,0.12)'; x.fillRect(0, 0, R.cv.width, R.cv.height); weatherParticles(x, st.weather, dt); if (st.weather === 'storm' && Math.random() < dt / 7000) R.flash = 1; }
   else if (st.weather === 'snow') { x.fillStyle = 'rgba(220,230,255,0.08)'; x.fillRect(0, 0, R.cv.width, R.cv.height); weatherParticles(x, 'snow', dt); }
   else if (st.weather === 'drought') { x.fillStyle = 'rgba(240,160,60,0.10)'; x.fillRect(0, 0, R.cv.width, R.cv.height); }
   if (R.flash) { x.fillStyle = `rgba(255,255,255,${R.flash * 0.5})`; x.fillRect(0, 0, R.cv.width, R.cv.height); R.flash = Math.max(0, R.flash - dt / 250); }
   // textos flotantes
-  x.setTransform(s, 0, 0, s, ox, oy);
+  wT();
+  const fs = Math.max(11, 14 / Math.max(0.6, z));
+  if (!R.font) R.font = getComputedStyle(document.body).fontFamily;
   R.fx = R.fx.filter(f => {
-    f.t += dt;
-    const a = Math.min(1, 2.2 - f.t / 700);
-    if (a <= 0) return false;
+    f.t += dt; const a = Math.min(1, 2.2 - f.t / 700); if (a <= 0) return false;
     x.globalAlpha = Math.max(0, a);
-    const yy = f.y - f.t / 90;
-    x.font = 'bold 6px "Pixelify Sans", monospace'; x.textAlign = 'center';
-    const tw = x.measureText(f.text).width + (f.icon ? 7 : 0);
-    const lx = f.x - tw / 2;
-    if (f.icon) x.drawImage(CM.icon(f.icon, 1), Math.round(lx) - 1, Math.round(yy - 6), 6, 6);
-    x.fillStyle = '#2b2335'; x.fillText(f.text, lx + tw / 2 + (f.icon ? 3.5 : 0) + 0.5, yy + 0.5);
-    x.fillStyle = f.color || '#fffbe8'; x.fillText(f.text, lx + tw / 2 + (f.icon ? 3.5 : 0), yy);
-    x.globalAlpha = 1;
-    return true;
+    const yy = f.y - f.t / 30;
+    x.font = `800 ${fs}px ${R.font}`; x.textAlign = 'center'; x.textBaseline = 'middle';
+    const tw = x.measureText(f.text).width, iw = f.icon ? fs * 1.2 : 0, lx = f.x - (tw + iw) / 2;
+    if (f.icon) x.drawImage(CM.icon(f.icon, 1), lx, yy - iw / 2, iw, iw);
+    x.lineWidth = fs * 0.28; x.strokeStyle = 'rgba(27,20,36,0.85)'; x.strokeText(f.text, lx + iw + tw / 2 + 2, yy);
+    x.fillStyle = f.color || '#fffbe8'; x.fillText(f.text, lx + iw + tw / 2 + 2, yy);
+    x.globalAlpha = 1; return true;
   });
-  x.textAlign = 'left';
+  x.textAlign = 'left'; x.textBaseline = 'alphabetic';
 };
+function land(st, tx, ty) { if (tx < 0 || ty < 0 || tx >= st.W || ty >= st.H) return false; const T = st.tiles[ty * st.W + tx]; return T.t !== 'water'; }
 
 const sp = [];
 function seasonParticles(x, st, se, dark, dt) {
@@ -250,12 +215,11 @@ function seasonParticles(x, st, se, dark, dt) {
   while (sp.length < want) sp.push({ x: Math.random(), y: Math.random(), s: 0.5 + Math.random(), ph: Math.random() * 10 });
   if (sp.length > want) sp.length = want;
   sp.forEach(p => {
-    if (kind === 'firefly') { p.x += Math.sin(R.time / 900 + p.ph) * 0.0002 * dt / 16; p.y += Math.cos(R.time / 1100 + p.ph) * 0.0002 * dt / 16; const a = 0.5 + 0.5 * Math.sin(R.time / 300 + p.ph * 3); x.fillStyle = `rgba(230,255,140,${a * dark})`; x.fillRect(p.x * W, p.y * Hh, 2 * d, 2 * d); }
+    if (kind === 'firefly') { p.x += Math.sin(R.time / 900 + p.ph) * 0.0002 * dt / 16; p.y += Math.cos(R.time / 1100 + p.ph) * 0.0002 * dt / 16; const a = 0.5 + 0.5 * Math.sin(R.time / 300 + p.ph * 3); x.fillStyle = `rgba(230,255,140,${a * dark})`; x.beginPath(); x.arc(p.x * W, p.y * Hh, 2 * d, 0, Math.PI * 2); x.fill(); }
     else {
       p.y += dt * 0.00003 * p.s; p.x += Math.sin(R.time / 700 + p.ph) * 0.0003;
-      const col = kind === 'petal' ? (p.ph > 5 ? '#ffd0e0' : '#f29ab8') : kind === 'leaf' ? (p.ph > 5 ? '#e08a2c' : '#bf5a22') : 'rgba(255,255,255,0.85)';
-      x.fillStyle = col; const sz = kind === 'flake' ? 2 : 3;
-      x.fillRect(p.x * W, p.y * Hh, sz * d, (kind === 'leaf' ? 2 : sz) * d);
+      x.fillStyle = kind === 'petal' ? (p.ph > 5 ? '#ffd0e0' : '#f29ab8') : kind === 'leaf' ? (p.ph > 5 ? '#e08a2c' : '#bf5a22') : 'rgba(255,255,255,0.85)';
+      x.save(); x.translate(p.x * W, p.y * Hh); x.rotate(R.time / 600 + p.ph); x.beginPath(); x.ellipse(0, 0, (kind === 'flake' ? 2 : 3.4) * d, (kind === 'flake' ? 2 : 1.8) * d, 0, 0, Math.PI * 2); x.fill(); x.restore();
     }
     if (p.y > 1) { p.y = -0.02; p.x = Math.random(); } if (p.x < -0.02) p.x = 1; if (p.x > 1.02) p.x = 0; if (p.y < -0.05) p.y = 1;
   });
@@ -267,16 +231,28 @@ function weatherParticles(x, kind, dt) {
   const W = R.cv.width, Hh = R.cv.height, d = R.dpr;
   x.fillStyle = kind === 'snow' ? 'rgba(255,255,255,0.9)' : 'rgba(190,220,255,0.55)';
   parts.forEach(p => {
-    if (kind === 'snow') { p.y += dt * 0.00005 * p.s; p.x += Math.sin((p.y + p.s) * 20) * 0.0004; x.fillRect(p.x * W, p.y * Hh, 2 * d, 2 * d); }
-    else { p.y += dt * 0.0011 * p.s; p.x -= dt * 0.0002; x.fillRect(p.x * W, p.y * Hh, 1 * d, 7 * d); }
+    if (kind === 'snow') { p.y += dt * 0.00005 * p.s; p.x += Math.sin((p.y + p.s) * 20) * 0.0004; x.beginPath(); x.arc(p.x * W, p.y * Hh, 1.6 * d, 0, Math.PI * 2); x.fill(); }
+    else { p.y += dt * 0.0011 * p.s; p.x -= dt * 0.0002; x.fillRect(p.x * W, p.y * Hh, 1 * d, 8 * d); }
     if (p.y > 1) { p.y = 0; p.x = Math.random(); } if (p.x < 0) p.x = 1;
   });
 }
-R.thumb = function (st, scale) {
-  const c = document.createElement('canvas'); c.width = st.W * scale; c.height = st.H * scale;
-  const x = c.getContext('2d');
-  const col = { grass: '#5aa53a', forest: '#2f7a3a', mountain: '#77738c', water: '#3c86c7', sand: '#f2cf7e', snow: '#f2f4ff' };
-  st.tiles.forEach((t, i) => { const [a, b] = CM.xy(st, i); x.fillStyle = t.ex ? (t.b ? '#d9553f' : col[t.t]) : '#cdd6ec'; x.fillRect(a * scale, b * scale, scale, scale); });
+/* imagen de una casilla suelta (tarjetas, ficha, galería): draw(ctx) dibuja con (0,0) en el centro de la tapa */
+R.tileImage = function (opts, draw) {
+  const w = 120, h = opts.h || 120, sc = opts.scale || 2;
+  const c = document.createElement('canvas'); c.width = w * sc; c.height = h * sc;
+  const x = c.getContext('2d'); x.scale(sc, sc); x.translate(w / 2, h - 40);
+  const T = { t: opts.t || 'grass', v: opts.v ?? 3, ex: 1 };
+  A.ground(x, 0, A.LH, T, null, opts.se ?? 1, opts.time || 0, opts.nb || null);
+  const top = A.groundTop(0, A.LH, T);
+  x.translate(0, top);
+  draw(x);
   return c;
 };
+const cardCache = new Map();
+CM.cardURL = (key, fn) => { if (!cardCache.has(key)) cardCache.set(key, fn().toDataURL()); return cardCache.get(key); };
+CM.spriteURL = (kind, id) => CM.cardURL(kind + ':' + id, () => R.tileImage({ t: id === 'dock' || id === 'fish' ? 'water' : 'grass', v: 3, se: 1 }, x => {
+  const o = { se: 1, t: 0, lit: 0, lvl: 1, crop: 'wheat' };
+  if (id === 'mine' || id === 'ore') A.mountain(x, 0, 0, 1, 1);
+  if (kind === 'b') A.building(x, 0, 0, id, o); else A.feature(x, 0, 0, id, o);
+}));
 })();

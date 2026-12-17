@@ -1,7 +1,7 @@
 /* COMARCA — datos */
 'use strict';
 const CM = (typeof window !== 'undefined' ? window : globalThis).CM = {};
-CM.VERSION = '1.2.0';
+CM.VERSION = '2.0.0';
 
 CM.RES = {
   food: { n: 'Comida' }, gold: { n: 'Oro' }, faith: { n: 'Fe' }, prod: { n: 'Producción' }, bread: { n: 'Pan' }, tools: { n: 'Herramientas' },

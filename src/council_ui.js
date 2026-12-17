@@ -4,35 +4,10 @@
 const CM = window.CM, U = CM.UI, S = CM.Sound;
 const $ = s => document.querySelector(s);
 const ico = U.ico;
+const C = CM.C || {};
 const RELC = { king: '#d49b2b', church: '#8a5ad0', people: '#4f9a3c' };
 const fmtN = n => (n > 0 ? '+' : '') + n;
 
-CM.portrait = function (w, scale = 4) {
-  return CM.sprite('por:' + w + scale, () => {
-    const A = CM.ADVISORS[w], c = document.createElement('canvas'); c.width = c.height = 24 * scale;
-    const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
-    const k = CM.mk(24, 24, D => {
-      D.rect(0, 0, 24, 24, '#3a2f4d'); D.disc(12, 12, 10, '#4a3d63');
-      // hombros y túnica
-      D.rect(3, 19, 18, 5, '#2b2335'); D.rect(4, 20, 16, 4, A.robe); D.rect(4, 20, 3, 4, 'rgba(255,255,255,0.18)');
-      D.rect(9, 18, 6, 2, '#2b2335'); D.rect(10, 18, 4, 2, A.skin);
-      // cabeza
-      D.rect(7, 7, 10, 12, '#2b2335'); D.rect(8, 8, 8, 10, A.skin); D.rect(8, 8, 2, 10, 'rgba(255,255,255,0.18)');
-      D.px(10, 12, '#2b2335'); D.px(13, 12, '#2b2335'); D.px(10, 11, 'rgba(0,0,0,0.25)'); D.px(13, 11, 'rgba(0,0,0,0.25)');
-      D.rect(11, 15, 2, 1, '#9c3430');
-      if (A.beard) { D.rect(8, 15, 8, 4, A.beard); D.rect(11, 15, 2, 1, '#9c3430'); D.rect(9, 19, 6, 1, A.beard); }
-      // sombrero o capucha según el personaje
-      if (w === 'bishop') { D.rect(9, 1, 6, 7, '#2b2335'); D.rect(10, 2, 4, 6, A.hat); D.rect(11, 3, 2, 4, '#d49b2b'); }
-      else if (w === 'taxman') { D.rect(5, 6, 14, 2, '#2b2335'); D.rect(8, 2, 8, 5, '#2b2335'); D.rect(9, 3, 6, 3, '#454b64'); D.rect(8, 5, 8, 1, '#d49b2b'); }
-      else if (w === 'farmer') { D.rect(6, 5, 12, 4, '#2b2335'); D.rect(7, 6, 10, 2, A.hat); D.rect(7, 9, 2, 5, '#6b4630'); D.rect(15, 9, 2, 5, '#6b4630'); }
-      else if (w === 'trader') { D.rect(7, 4, 10, 5, '#2b2335'); D.rect(8, 5, 8, 3, A.hat); D.px(12, 4, '#e9775a'); D.px(12, 3, '#e9775a'); }
-      else if (w === 'captain') { D.rect(7, 4, 10, 6, '#2b2335'); D.rect(8, 5, 8, 4, A.hat); D.rect(8, 5, 8, 1, '#c8c4d9'); D.rect(11, 9, 2, 3, A.hat); }
-      else if (w === 'sage') { D.rect(6, 5, 12, 14, '#2b2335'); D.rect(7, 6, 10, 3, A.hat); D.rect(7, 6, 2, 12, A.hat); D.rect(15, 6, 2, 12, A.hat); }
-    });
-    x.drawImage(k, 0, 0, 24 * scale, 24 * scale);
-    return c.toDataURL();
-  });
-};
 function fxHTML(fx) {
   const parts = [];
   ['food', 'gold', 'faith', 'prod'].forEach(k => { if (fx[k]) parts.push(`<span>${ico(k)}${fmtN(fx[k])}</span>`); });

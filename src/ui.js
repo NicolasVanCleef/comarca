@@ -61,12 +61,19 @@ function makeDemo() {
 }
 function dist(st, a, b) { const [ax, ay] = CM.xy(st, a), [bx, by] = CM.xy(st, b); return Math.max(Math.abs(ax - bx), Math.abs(ay - by)) + (Math.abs(ax - bx) + Math.abs(ay - by)) * 0.01; }
 function drawLogo() {
-  const c = $('#logoArt'); c.width = 192; c.height = 80;
-  const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
-  for (let i = 0; i < 6; i++) x.drawImage(CM.tileSprite('grass', i * 3, false, 0, 0), i * 32, 48);
-  const put = (img, X, Y) => x.drawImage(img, X, Y);
-  put(CM.forestSprite(1, false, false, 0), -4, 18); put(CM.buildSprite('windmill', 0, { se: 0 }), 26, 14); put(CM.buildSprite('chapel', 0, { se: 0 }), 62, 8);
-  put(CM.buildSprite('house', 0, { lvl: 2, se: 0 }), 98, 16); put(CM.buildSprite('house', 0, { se: 0 }), 128, 24); put(CM.forestSprite(3, false, true, 0), 160, 20); put(CM.featSprite('chickens', 0), 46, 30);
+  const c = $('#logoArt'); c.width = 576; c.height = 240;
+  const x = c.getContext('2d'); x.scale(2, 2);
+  const A = CM.Art, tiles = [[0, 0, 'forest'], [1, 0, 'house2'], [0, 1, 'windmill'], [1, 1, 'chapel'], [2, 1, 'farm'], [1, 2, 'house'], [2, 0, 'forestp'], [0, 2, 'grass'], [2, 2, 'chickens']];
+  x.translate(144, 34);
+  tiles.sort((a, b) => (a[0] + a[1]) - (b[0] + b[1])).forEach(([tx, ty, k]) => {
+    const cx = (tx - ty) * 48, cy = (tx + ty) * 24;
+    A.ground(x, cx, cy, { t: 'grass', v: tx * 3 + ty }, null, 0, 0, null);
+    const top = cy - A.LH, o = { se: 0, t: 0, lit: 0, lvl: 1, crop: 'wheat' };
+    if (k === 'forest') A.forest(x, cx, top, 2, 0, false, 0); else if (k === 'forestp') A.forest(x, cx, top, 4, 0, true, 0);
+    else if (k === 'house2') A.building(x, cx, top, 'house', Object.assign({}, o, { lvl: 2 }));
+    else if (k === 'chickens') A.feature(x, cx, top, 'chickens', o);
+    else if (k !== 'grass') A.building(x, cx, top, k, o);
+  });
 }
 /* ---------- menú ---------- */
 function refreshMenu() {
@@ -211,7 +218,7 @@ function bindInput() {
     const st = G.st || G.demo;
     if (pinch && pts.size >= 2) {
       const [a, b] = [...pts.values()];
-      const nz = Math.max(1.5, Math.min(7, pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d));
+      const nz = Math.max(R.ZMIN, Math.min(R.ZMAX, pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d));
       R.cam.z = nz; R.clamp(st); return;
     }
     if (drag) {
@@ -230,7 +237,7 @@ function bindInput() {
     }
   };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-  cv.addEventListener('wheel', e => { e.preventDefault(); R.cam.z = Math.max(1.5, Math.min(7, R.cam.z * (e.deltaY < 0 ? 1.12 : 0.89))); }, { passive: false });
+  cv.addEventListener('wheel', e => { e.preventDefault(); R.cam.z = Math.max(R.ZMIN, Math.min(R.ZMAX, R.cam.z * (e.deltaY < 0 ? 1.12 : 0.89))); }, { passive: false });
 }
 function tapTile(i) {
   if (i < 0) { closeSheet(); return; }
@@ -239,27 +246,24 @@ function tapTile(i) {
   G.sel = i; G.selB = null; R.sel = i; R.preview = null;
   openSheet();
   // centrar la casilla en la parte visible
-  const [x, y] = CM.xy(G.st, i);
+  const [x, y] = R.tileXY(G.st, i);
   const sheetH = $('#sheet').getBoundingClientRect().height;
   const visCenter = (R.h - sheetH) * 0.55;
-  G.camT = { x: (x + 0.5) * 16, y: (y + 0.5) * 16 + (R.h / 2 - visCenter) / R.cam.z };
+  G.camT = { x, y: y - 10 + (R.h / 2 - visCenter) / R.cam.z };
 }
 
 /* ---------- hoja de casilla ---------- */
 const REASON = { ocupado: 'Ocupado', terreno: 'Terreno no apto', despejar: 'Despejá la casilla', agua: 'Junto al agua', tierra: 'Debe tocar tierra', animales: 'Sobre vacas o gallinas', gente: 'Falta gente libre', obras: 'Obras al máximo', recursos: 'Faltan recursos' };
 function tilePic(i) {
-  const st = G.st, T = st.tiles[i];
-  const c = document.createElement('canvas'); c.width = 32; c.height = 44; const x = c.getContext('2d');
-  const winter = CM.isWinter(st), se = CM.season(st);
-  if (!T.ex) { x.fillStyle = '#a6abcc'; x.fillRect(0, 0, 32, 44); x.fillStyle = '#d6daee'; x.fillRect(5, 10, 14, 2); x.fillRect(13, 28, 12, 2); x.fillStyle = '#9397ba'; x.fillRect(5, 13, 14, 2); x.fillRect(13, 31, 12, 2); x.drawImage(CM.icon('explore', 1), 8, 14); return c.toDataURL(); }
-  x.fillStyle = T.t === 'water' ? '#3a7fc4' : '#4f9a3c'; x.fillRect(0, 0, 32, 12);
-  x.drawImage(CM.groundTile(st, i, 0, winter), 0, 12);
-  const top = -4;
-  if (T.t === 'mountain') x.drawImage(CM.mountainSprite(winter, T.v), 0, top);
-  if (T.t === 'forest' && !T.b) x.drawImage(CM.forestSprite(T.v, winter, false, se), 0, top);
-  if (T.b) x.drawImage(T.b.left ? CM.scaffold() : CM.buildSprite(T.b.id, 0, { se, lvl: T.b.lvl || 1, crop: T.b.id === 'farm' ? CM.farmLook(st, T) : '' }), 0, top);
-  else if (T.f) x.drawImage(CM.featSprite(T.f, 0), 0, top);
-  return c.toDataURL();
+  const st = G.st, T = st.tiles[i], se = CM.season(st), A = CM.Art;
+  if (!T.ex) { const c = document.createElement('canvas'); c.width = c.height = 240; const x = c.getContext('2d'); x.scale(2, 2); x.translate(60, 80); A.fog(x, 0, A.LH, T.v, true, 0); x.drawImage(CM.icon('explore', 1), -12, -30, 24, 24); return c.toDataURL(); }
+  return R.tileImage({ t: T.t === 'forest' || T.t === 'mountain' ? 'grass' : T.t, v: T.v, se }, x => {
+    const o = { se, t: 0, lit: 0, lvl: T.b && T.b.lvl || 1, crop: T.b && T.b.id === 'farm' ? CM.farmLook(st, T) : '' };
+    if (T.t === 'mountain') A.mountain(x, 0, 0, T.v, se);
+    if (T.t === 'forest' && !T.b) A.forest(x, 0, 0, T.v, se, false, 0);
+    if (T.b) A.building(x, 0, 0, T.b.left ? 'scaffold' : T.b.id, o);
+    else if (T.f) A.feature(x, 0, 0, T.f, o);
+  }).toDataURL();
 }
 function previewDelta(i, id) {
   const st = G.st, T = st.tiles[i];
@@ -309,7 +313,7 @@ function openSheet() {
         const r = CM.canBuild(st, i, id), B = CM.BUILD[id];
         const locked = r === 'tech';
         const pv = locked ? null : previewDelta(i, id);
-        return `<button class="bcard ${r === true ? '' : 'no'} ${G.selB === id ? 'sel' : ''}" data-b="${id}"><img src="${CM.spriteURL('b', id, 3)}" alt=""><span class="nm">${B.n}</span>${locked ? `<span class="why2">Requiere ${CM.TECHS[B.tech].n}</span>` : yieldsHTML(pv.d, { empty: '<div class="yields"><span>—</span></div>' })}${r !== true && !locked ? `<span class="why2">${REASON[r] || ''}</span>` : ''}</button>`;
+        return `<button class="bcard ${r === true ? '' : 'no'} ${G.selB === id ? 'sel' : ''}" data-b="${id}"><img src="${CM.spriteURL('b', id)}" alt=""><span class="nm">${B.n}</span>${locked ? `<span class="why2">Requiere ${CM.TECHS[B.tech].n}</span>` : yieldsHTML(pv.d, { empty: '<div class="yields"><span>—</span></div>' })}${r !== true && !locked ? `<span class="why2">${REASON[r] || ''}</span>` : ''}</button>`;
       }).join('') + `</div>`;
       if (G.selB) {
         const id = G.selB, B = CM.BUILD[id], r = CM.canBuild(st, i, id), pv = r === 'tech' ? null : previewDelta(i, id);
@@ -356,7 +360,7 @@ function cropHTML(T) {
     return `<button class="crop ${own ? 'sel' : ''} ${inS ? '' : 'off'}" data-crop="${k}" ${ok && !own ? '' : 'disabled'}><img src="${cropURL(k)}" alt=""><b>${C.n}</b>${eff}<span class="ss">${[0, 1, 2, 3].map(n => `<em class="${C.s.includes(n) ? 'on' : ''}${n === se ? ' now' : ''}">${SE[n]}</em>`).join('')}</span><small>${own ? 'Sembrado' : !inS ? 'Fuera de estación' : C.seed ? `${C.seed} de oro` : 'Gratis'}</small></button>`;
   }).join('') + `</div><div class="why">${CM.CROPS[cur].d} Al cambiar de estación, los cultivos fuera de temporada casi no rinden: volvé a sembrar.</div></div>`;
 }
-function cropURL(k) { return CM.sprite('cu3:' + k, () => { const c = document.createElement('canvas'); c.width = 32; c.height = 32; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(CM.farmSprite(k), 2, 18, 28, 26, 0, 0, 32, 30); return c.toDataURL(); }); }
+function cropURL(k) { return CM.cardURL('crop:' + k, () => R.tileImage({ t: 'grass', v: 2, se: 1 }, x => CM.Art.building(x, 0, 0, 'farm', { se: 1, t: 0, crop: k }))); }
 function closeSheet() { $('#sheet').classList.add('hidden'); G.sel = -1; R.sel = -1; R.preview = null; G.selB = null; }
 function afterAction() { flush(); updateHUD(); if (G.sel >= 0) openSheet(); save(); }
 
@@ -587,7 +591,7 @@ function loop(t) {
     R.draw(st, dt);
   } else if (G.demo) {
     R.dayP = 0.4;
-    R.cam.x += dt * 0.004; if (R.cam.x > G.demo.W * 16 - 60) R.cam.x = 60;
+    R.cam.x += dt * 0.012; if (R.cam.x > G.demo.W * 30) R.cam.x = -G.demo.H * 30;
     R.draw(G.demo, dt);
   }
   requestAnimationFrame(loop);
