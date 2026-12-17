@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Comarca">
+<meta name="theme-color" content="#2b2335">
+<meta name="description" content="Comarca: construí una aldea en pixel art, explorá la niebla y pagale tributo al Rey. Funciona sin conexión.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<title>Comarca</title>
+<meta name="claude:search" content="Comarca es un juego de construcción de aldeas en pixel art. Explorás casillas cubiertas por niebla, construís granjas, leñadores, minas y capillas que se potencian según sus vecinos, administrás comida, oro, fe, producción y habitantes, y tenés que juntar los tributos cada vez más grandes que exige el Rey. Tiene estaciones, clima, eventos, lobos y bandidos, tecnologías y tres facciones. Se juega en tiempo real o por días.">
+<style>/*CSS*/</style>
+</head>
+<body>
+<canvas id="map"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="topbar">
+    <div class="res" data-r="food"><i></i><b>0</b><small></small></div>
+    <div class="res" data-r="gold"><i></i><b>0</b><small></small></div>
+    <div class="res" data-r="faith"><i></i><b>0</b><small></small></div>
+    <div class="res" data-r="prod"><i></i><b>0</b><small></small></div>
+    <div class="res" data-r="people"><i></i><b>0</b><small></small></div>
+    <div class="res hidden" data-r="bread"><i></i><b>0</b><small></small></div>
+    <div class="res hidden" data-r="tools"><i></i><b>0</b><small></small></div>
+  </div>
+  <div id="statusbar">
+    <button id="btnDay" class="chip"><i id="wIcon"></i><span class="two"><b id="dayTxt">Día 1</b><small id="seasonTxt"></small></span></button>
+    <button id="btnMood" class="chip"><i id="moodIcon"></i><span class="two"><b id="moodTxt">60</b><small id="moodLv"></small></span></button>
+    <button id="btnTribute" class="chip tribute"><i id="crownIcon"></i><span id="tribTxt"></span></button>
+  </div>
+  <div id="dayBar"><div></div></div>
+  <div id="bottombar">
+    <button id="btnMenu" class="pbtn sq" aria-label="Menú"><span class="burger"></span></button>
+    <button id="btnTech" class="pbtn sq ico" aria-label="Saber"><i id="tpIcon"></i><b id="tpBadge" class="badge">0</b></button>
+    <button id="btnHeroes" class="pbtn sq ico hidden" aria-label="Héroes"><i id="heroIcon"></i><b id="heroBadge" class="badge hidden">!</b></button>
+    <button id="btnBook" class="pbtn sq ico" aria-label="Libro de la comarca"><i id="bookIcon"></i><b id="bookBadge" class="badge hidden">!</b></button>
+    <div id="timeCtl">
+      <button data-s="0" class="pbtn sq" aria-label="Pausa"><span class="ico-pause"></span></button>
+      <button data-s="1" class="pbtn sq" aria-label="Velocidad normal"><span class="ico-play"></span></button>
+      <button data-s="2" class="pbtn sq" aria-label="Velocidad doble"><span class="ico-play"></span><span class="ico-play"></span></button>
+    </div>
+    <button id="btnNextDay" class="pbtn go hidden">Siguiente día</button>
+  </div>
+  <div id="toasts"></div>
+</div>
+
+<div id="sheet" class="hidden"></div>
+<div id="modal" class="hidden"><div class="panel" id="modalBox"></div></div>
+
+<div id="menu" class="screen">
+  <div class="menu-inner">
+    <canvas id="logoArt" width="96" height="40"></canvas>
+    <h1>Comarca</h1>
+    <p class="tag">Una aldea, un Rey y mucha niebla</p>
+    <div class="menu-btns">
+      <button id="mContinue" class="pbtn big go hidden">Continuar</button>
+      <button id="mCampaign" class="pbtn big">Campaña</button>
+      <button id="mSkirmish" class="pbtn big">Partida libre</button>
+      <button id="mHow" class="pbtn big ghost">Cómo jugar</button>
+      <button id="mSound" class="pbtn ghost small">Sonido: sí</button>
+    </div>
+    <p class="ver">v<span id="ver"></span> · funciona sin conexión</p>
+  </div>
+</div>
+<script>/*JS*/</script>
+</body>
+</html>
